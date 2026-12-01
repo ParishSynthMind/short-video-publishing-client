@@ -120,7 +120,7 @@ TikTok side (free): create an app at https://developers.tiktok.com/apps/, add **
 ```bash
 python -m tt_poster auth                              # sign in, paste back the address you land on
 python -m tt_poster whoami                            # who you are signed in as (TikTok display name)
-python -m tt_poster draft briefs/standing-desk.md     # AI writes the caption into the queue
+python -m tt_poster draft briefs/compound-interest.md --video briefs/demo-clip.mp4     # AI writes the caption into the queue (briefs/standing-desk.md is a second example)
 python -m tt_poster review --open                     # Posting as, video preview, caption
 python -m tt_poster approve 4efe4528 --by "Your Name"
 python -m tt_poster publish --dry-run
