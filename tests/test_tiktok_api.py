@@ -17,7 +17,7 @@ from .conftest import API, CREATOR, LOG_ID, UPLOAD_URL, err, ok
 TOKEN = "act.example12345Example12345Example"
 TOKEN_RESPONSE = {"access_token": TOKEN, "expires_in": 86400, "open_id": "asdf-12345c-1a2s3d-ac98-asdf123as12as34",
                   "refresh_expires_in": 31536000, "refresh_token": "rft.example12345Example12345Example",
-                  "scope": "user.info.basic,video.publish,video.upload", "token_type": "Bearer"}
+                  "scope": "user.info.basic,video.upload", "token_type": "Bearer"}
 
 
 def client(**kw):
@@ -32,12 +32,12 @@ def test_authorization_url():
     base, _, query = url.partition("?")
     assert base == AUTH_URL == "https://www.tiktok.com/v2/auth/authorize/"
     assert dict(urllib.parse.parse_qsl(query)) == {
-        "client_key": "ck123", "response_type": "code", "scope": "user.info.basic,video.publish,video.upload",
+        "client_key": "ck123", "response_type": "code", "scope": "user.info.basic,video.upload",
         "redirect_uri": "https://example.github.io/cb/", "state": "st"}
 
 
 def test_parse_redirect():
-    url = "https://example.github.io/cb/?code=abc%2A123&scopes=user.info.basic%2Cvideo.publish&state=st"
+    url = "https://example.github.io/cb/?code=abc%2A123&scopes=user.info.basic%2Cvideo.upload&state=st"
     assert parse_redirect(url, "st") == "abc*123"       # URL-decoded, as the token call requires
     with pytest.raises(AuthError, match="state"):
         parse_redirect(url, "other")

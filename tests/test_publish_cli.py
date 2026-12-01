@@ -294,8 +294,8 @@ def test_cli_auth_whoami_status_revoke(env, capsys, monkeypatch):
     monkeypatch.setattr(cli, "new_state", lambda: "st8")
     responses.post(API + "/v2/oauth/token/", json={
         "access_token": "act.signed", "expires_in": 86400, "open_id": "oid2", "refresh_expires_in": 15552000,
-        "refresh_token": "rft.signed", "scope": "user.info.basic,video.publish,video.upload", "token_type": "Bearer"})
-    url = "https://example.github.io/cb/?code=CODE1&scopes=user.info.basic%2Cvideo.publish&state=st8"
+        "refresh_token": "rft.signed", "scope": "user.info.basic,video.upload", "token_type": "Bearer"})
+    url = "https://example.github.io/cb/?code=CODE1&scopes=user.info.basic%2Cvideo.upload&state=st8"
     assert cli.main(["auth", "--no-browser", "--redirected-url", url]) == 0
     out = capsys.readouterr().out
     assert "180 days" in out and "act.signed" not in out and "client_key=ck" in out

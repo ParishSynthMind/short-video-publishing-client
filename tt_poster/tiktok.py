@@ -26,7 +26,7 @@ DIRECT_INIT_PATH = "/v2/post/publish/video/init/"
 INBOX_INIT_PATH = "/v2/post/publish/inbox/video/init/"
 STATUS_PATH = "/v2/post/publish/status/fetch/"
 CANCEL_PATH = "/v2/post/publish/cancel/"
-SCOPES = ("user.info.basic", "video.publish", "video.upload")
+SCOPES = ("user.info.basic", "video.upload")
 PRIVACY_LEVELS = ("PUBLIC_TO_EVERYONE", "MUTUAL_FOLLOW_FRIENDS", "FOLLOWER_OF_CREATOR", "SELF_ONLY")
 FINAL_STATUSES = {"PUBLISH_COMPLETE", "FAILED", "SEND_TO_USER_INBOX"}
 JSON_CT = "application/json; charset=UTF-8"
@@ -47,7 +47,7 @@ class AuthError(TikTokError):
 
 
 class ScopeError(TikTokError):
-    """scope_not_authorized: the app or the user did not grant video.publish / video.upload."""
+    """scope_not_authorized: the app or the user did not grant video.upload."""
     exit_code = 3
 
 
@@ -101,7 +101,7 @@ PLAIN = {
     "reached_active_user_cap": "the app has reached its daily active-creator cap",
     "privacy_level_option_mismatch": "the chosen privacy level is not one this creator can use",
     "scope_not_authorized":
-        "the token is missing video.publish or video.upload; check the app's scopes and sign in again",
+        "the token is missing video.upload; check the app's scopes and sign in again",
     "access_token_invalid": "the access token is invalid or expired",
 }
 
@@ -134,8 +134,8 @@ def parse_redirect(redirected_url: str, expected_state: str) -> str:
     if not q.get("code"):
         raise AuthError("that address has no code in it; paste the full address from the browser bar")
     granted = set(filter(None, q.get("scopes", "").split(",")))
-    if granted and "video.publish" not in granted:
-        raise ScopeError("video.publish was not granted on the consent screen; sign in again and allow it")
+    if granted and "video.upload" not in granted:
+        raise ScopeError("video.upload was not granted on the consent screen; sign in again and allow it")
     return q["code"]
 
 
