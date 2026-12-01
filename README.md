@@ -110,7 +110,7 @@ pip install -r requirements.txt     # ffmpeg/ffprobe optional, for the video che
 cp .env.example .env
 ```
 
-TikTok side (free): create an app at https://developers.tiktok.com/apps/, add **Login Kit** (with the https redirect URI) and **Content Posting API** (Direct Post on), with the scopes `user.info.basic`, `video.upload` and `video.publish`. Use **Sandbox** to test right away. Step by step, with the live test, is in [ACCOUNT-NEEDS.md](ACCOUNT-NEEDS.md).
+TikTok side (free): create an app at https://developers.tiktok.com/apps/, add **Login Kit** (with the https redirect URI) and **Content Posting API** (Direct Post on), with the scopes `user.info.basic` and `video.upload` (drafts land in the creator's TikTok inbox). Use **Sandbox** to test right away. Step by step, with the live test, is in [ACCOUNT-NEEDS.md](ACCOUNT-NEEDS.md).
 
 ## How to run
 
@@ -135,7 +135,7 @@ ruff check . && pytest -q      # 91 tests, no network, no keys, under a second
 
 All TikTok HTTP is mocked with `responses`, using the request and response shapes from developers.tiktok.com. The tests cover:
 
-- **OAuth:** the authorize URL with comma-separated scopes, the paste-back state check, cancelled sign-in, a missing `video.publish`, the form-encoded token exchange and refresh, the token error shape, and revoke.
+- **OAuth:** the authorize URL with comma-separated scopes, the paste-back state check, cancelled sign-in, a missing `video.upload`, the form-encoded token exchange and refresh, the token error shape, and revoke.
 - **creator_info:** the request and response, and spam errors arriving as HTTP 200.
 - **Init:** the exact direct-post and inbox init bodies (including the docs' own 50,000,123-byte example), and every documented init error code.
 - **Retries:** 429 retry and give-up, 5xx retry, a one-time token refresh.
