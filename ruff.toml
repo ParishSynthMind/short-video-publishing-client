@@ -3,3 +3,7 @@ target-version = "py39"
 
 [lint]
 select = ["E", "F", "W"]
+
+[lint.per-file-ignores]
+"tt_poster/queue.py" = ["E501"]  # HTML and JS strings
+"tests/test_caption_queue.py" = ["E501"]

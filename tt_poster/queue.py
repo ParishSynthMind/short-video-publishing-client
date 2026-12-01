@@ -154,7 +154,68 @@ def consent_line(s: dict) -> str:
     return "By posting, you agree to TikTok's Music Usage Confirmation."
 
 
-def render_review_html(items: List[dict], queue_path: str = "queue/queue.json") -> str:
+PRIVACY_LABELS = {"PUBLIC_TO_EVERYONE": "Everyone", "MUTUAL_FOLLOW_FRIENDS": "Friends",
+                  "FOLLOWER_OF_CREATOR": "Followers", "SELF_ONLY": "Only me"}
+
+
+def _approval_form(item: dict, creator: Optional[dict]) -> str:
+    """The pending-card controls: who it posts as, a preview, the creator's own choices (no privacy
+    default, interactions off, commercial disclosure off) and the consent line. It only builds the
+    approve command for the person to run, so the page itself can never publish anything."""
+    esc = html.escape
+    who = (f'Posting as <b>{esc(creator["nickname"])}</b> (@{esc(creator["username"])})' if creator
+           else "Posting as: run <code>python -m tt_poster whoami</code> to load your account")
+    options = (creator or {}).get("privacy_level_options") or list(PRIVACY_LABELS)
+    opts = '<option value="" selected>Choose who can view this video</option>' + "".join(
+        f'<option value="{esc(o)}">{esc(PRIVACY_LABELS.get(o, o))}</option>' for o in options)
+    off = {k: (creator or {}).get(f"{k}_disabled", False) for k in ("comment", "duet", "stitch")}
+    boxes = "".join(
+        f'<label><input type="checkbox" data-k="{k}" {"disabled" if off[k] else ""}> Allow {k}s'
+        f'{" (turned off in your TikTok settings)" if off[k] else ""}</label> '
+        for k in ("comment", "duet", "stitch"))
+    video = item.get("video")
+    preview = (f'<video controls preload="metadata" width="270" src="{esc(Path(video).resolve().as_uri())}"></video>'
+               if video else "")
+    mdur = (creator or {}).get("max_video_post_duration_sec")
+    dur = f' Longest video your account can post: {int(mdur)} s.' if mdur else ""
+    return f"""<div class="form" data-id="{esc(item['id'])}">
+  <p class="meta">{who}.{dur}</p>{preview}
+  <p><label>Privacy <select data-k="privacy">{opts}</select></label></p>
+  <p>{boxes}</p>
+  <p><label><input type="checkbox" data-k="disclose"> This video promotes a brand or business</label>
+  <span data-k="brandbox" hidden> <label><input type="radio" name="b{esc(item['id'])}" data-k="your_brand"> Your brand</label>
+  <label><input type="radio" name="b{esc(item['id'])}" data-k="branded_content"> Branded content (paid partnership, cannot be private)</label></span></p>
+  <p class="meta" data-k="consent">By posting, you agree to TikTok's Music Usage Confirmation.</p>
+  <p class="meta">Uploads go to your TikTok inbox as a draft. Processing can take a few minutes: open the TikTok notification to finish and post.</p>
+  <pre data-k="cmd">Choose a privacy level to build the approve command.</pre>
+</div>"""
+
+
+_FORM_JS = """<script>
+document.querySelectorAll('.form').forEach(function (f) {
+  var q = function (k) { return f.querySelector('[data-k=' + k + ']'); };
+  function update() {
+    var branded = q('branded_content').checked, mine = q('your_brand').checked;
+    q('brandbox').hidden = !q('disclose').checked;
+    q('consent').textContent = branded
+      ? "By posting, you agree to TikTok's Branded Content Policy and Music Usage Confirmation."
+      : "By posting, you agree to TikTok's Music Usage Confirmation.";
+    var priv = q('privacy'), cmd = q('cmd');
+    Array.prototype.forEach.call(priv.options, function (o) { if (o.value === 'SELF_ONLY' || o.value) o.disabled = branded && o.value === 'SELF_ONLY'; });
+    if (!priv.value) { cmd.textContent = 'Choose a privacy level to build the approve command.'; return; }
+    var c = 'python -m tt_poster approve ' + f.dataset.id + ' --by "your name" --mode inbox --privacy ' + priv.value + ' --agree-music-terms';
+    ['comment', 'duet', 'stitch'].forEach(function (k) { if (q(k).checked) c += ' --allow-' + k; });
+    if (q('disclose').checked && mine) c += ' --your-brand';
+    if (q('disclose').checked && branded) c += ' --branded-content';
+    cmd.textContent = c;
+  }
+  f.addEventListener('change', update);
+});
+</script>"""
+
+
+def render_review_html(items: List[dict], queue_path: str = "queue/queue.json",
+                       creator: Optional[dict] = None) -> str:
     """A static, read-only review page. Approving is done with the CLI command shown on each card,
     so the page itself can never publish anything."""
     colours = {"pending": "#b26a00", "approved": "#1a7f37", "rejected": "#777", "published": "#fe2c55",
@@ -169,7 +230,7 @@ def render_review_html(items: List[dict], queue_path: str = "queue/queue.json") 
             for c in item["checks"]) or '<li class="ok">All checks passed.</li>'
         action = ""
         if item["status"] == "pending":
-            action = (f'<pre>python -m tt_poster approve {esc(item["id"])} --by "your name" '
+            action = _approval_form(item, creator) + (f'<pre>python -m tt_poster approve {esc(item["id"])} --by "your name" '
                       f'--privacy SELF_ONLY --agree-music-terms\n'
                       f'python -m tt_poster reject {esc(item["id"])} --reason "..."</pre>')
         elif item["status"] == "approved":
@@ -208,4 +269,5 @@ h1 {{ font-size:22px; margin:0 0 4px; }} .sub {{ color:#555; margin-bottom:20px;
 <p class="sub" style="max-width:640px;margin:0 auto 20px">Read-only view of {html.escape(queue_path)}.
 Nothing here is posted until it is approved from the command line, with a privacy level chosen.</p>
 {body}
+{_FORM_JS}
 </body></html>"""

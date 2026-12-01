@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import argparse
+import dataclasses
+import json
 import os
 import sys
 import webbrowser
@@ -30,10 +32,28 @@ def _queue() -> ApprovalQueue:
     return ApprovalQueue(_queue_dir() / "queue.json")
 
 
-def _write_review(queue: ApprovalQueue) -> Path:
+def _creator_dict(store_kind: Optional[str] = None) -> Optional[dict]:
+    """Who the page will post as. `review` looks it up live (and caches it in the queue folder);
+    every other command re-uses the cache. None when not signed in, so the page still renders offline."""
+    cache = _queue_dir() / "creator.json"
+    if store_kind is not None:
+        try:
+            info = dataclasses.asdict(make_client(make_store(store_kind)).creator_info())
+            cache.parent.mkdir(parents=True, exist_ok=True)
+            cache.write_text(json.dumps(info), encoding="utf-8")
+            return info
+        except Exception:
+            pass
+    try:
+        return json.loads(cache.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def _write_review(queue: ApprovalQueue, store_kind: Optional[str] = None) -> Path:
     out = _queue_dir() / "review.html"
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(render_review_html(queue.load(), str(queue.path)), encoding="utf-8")
+    out.write_text(render_review_html(queue.load(), str(queue.path), _creator_dict(store_kind)), encoding="utf-8")
     return out
 
 
@@ -105,7 +125,7 @@ def cmd_draft(args) -> int:
 
 
 def cmd_review(args) -> int:
-    out = _write_review(_queue())
+    out = _write_review(_queue(), args.store)
     print(f"Review page: {out}")
     if args.open:
         webbrowser.open(out.resolve().as_uri())

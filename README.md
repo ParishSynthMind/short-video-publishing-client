@@ -68,6 +68,10 @@ An AI model writes a TikTok caption and hashtags from a short brief. The caption
   - Never printed or logged. Keychain writes go through stdin. `revoke` removes the app's access.
 - **No private data in logs.** The posted log keeps id, hash, publish_id, status, privacy, mode and approver. It has no caption text and no tokens.
 
+## The approval page
+
+`python -m tt_poster review --open` builds a page that shows the creator's nickname, a preview of the video, the caption, the privacy choice (no default), comment/duet/stitch switches (off until ticked), the commercial-content switch and TikTok's consent line, then builds the exact `approve` command for the person to run. The page itself never publishes anything.
+
 ## How it works
 
 ```mermaid
