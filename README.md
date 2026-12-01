@@ -8,7 +8,7 @@ Claude writes a TikTok caption and hashtags from a short brief. The caption is c
 - chunked file upload
 - status polling until TikTok finishes processing
 
-**Status (26 Nov 2026):** tested live on a TikTok sandbox account (sign-in, account lookup, one approved caption uploaded to the TikTok inbox as a draft). Public posting is NOT proven: TikTok refuses direct posts from an unaudited app, and the app review (resubmitted 17 Nov 2026) is still waiting on TikTok's decision.
+**Status (26 Nov 2026):** tested live on a TikTok sandbox account (sign-in, account lookup, one approved caption uploaded to the TikTok inbox as a draft). Public posting is NOT proven: TikTok refuses direct posts from an unaudited app, and the app review is not decided yet (rejected 17 Nov and again 1 Dec 2026 for form fields; fixed and being resubmitted).
 
 ![The approval queue with an approved caption, its video and the post settings the approver chose](media/review-queue.png)
 
