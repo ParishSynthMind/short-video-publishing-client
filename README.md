@@ -1,6 +1,6 @@
-# TikTok Content Posting Client
+# Content Posting Client
 
-Claude writes a TikTok caption and hashtags from a short brief. The caption is checked and then waits in an **approval queue**. **Nothing is posted until a person approves it** and chooses the privacy level themselves. Approved videos go to the creator's own account through TikTok's official **Content Posting API**:
+An AI model writes a TikTok caption and hashtags from a short brief. The caption is checked and then waits in an **approval queue**. **Nothing is posted until a person approves it** and chooses the privacy level themselves. Approved videos go to the creator's own account through TikTok's official **Content Posting API**:
 
 - Login Kit OAuth sign-in
 - a fresh `creator_info` check before every post
@@ -8,11 +8,11 @@ Claude writes a TikTok caption and hashtags from a short brief. The caption is c
 - chunked file upload
 - status polling until TikTok finishes processing
 
-**Status (26 Nov 2026):** tested live on a TikTok sandbox account (sign-in, account lookup, one approved caption uploaded to the TikTok inbox as a draft). Public posting is NOT proven: TikTok refuses direct posts from an unaudited app, and the app review is not decided yet (rejected 17 Nov and again 1 Dec 2026 for form fields; fixed and being resubmitted).
+**Status (26 Nov 2026):** tested live on a TikTok sandbox account (sign-in, account lookup, one approved caption uploaded to the TikTok inbox as a draft). Public posting is NOT proven: TikTok refuses direct posts from an unaudited app, and TikTok's app review has not approved it yet (two rounds of form-field fixes so far).
 
 ![The approval queue with an approved caption, its video and the post settings the approver chose](media/review-queue.png)
 
-*A real run on 2026-11-05: Claude wrote the caption from `briefs/standing-desk.md`, using only the brief's facts.*
+*A real run on 2026-11-05: an AI model wrote the caption from `briefs/standing-desk.md`, using only the brief's facts.*
 
 ## TikTok's rules, and how this tool keeps to them
 
@@ -33,7 +33,7 @@ Claude writes a TikTok caption and hashtags from a short brief. The caption is c
 
 ## What it does
 
-- **Brief in, caption out.** A brief is a small text file: topic, video file, audience, tone, call to action, length, hashtag limit, whether the video is AI-generated, and a list of **facts**. Claude returns `{text, hashtags, facts_used}` as strict JSON (structured outputs). If the checks fail, Claude gets one more try with the list of problems.
+- **Brief in, caption out.** A brief is a small text file: topic, video file, audience, tone, call to action, length, hashtag limit, whether the video is AI-generated, and a list of **facts**. The AI returns `{text, hashtags, facts_used}` as strict JSON (structured outputs). If the checks fail, it gets one more try with the list of problems.
 - **Checks.** Errors block approval, and the checks run again at post time:
   - length, counted in UTF-16 units the way TikTok counts its 2,200 limit
   - no em or en dashes
@@ -72,7 +72,7 @@ Claude writes a TikTok caption and hashtags from a short brief. The caption is c
 
 ```mermaid
 flowchart LR
-    A[brief.md + video] --> B[Claude Sonnet 5.5<br/>strict JSON]
+    A[brief.md + video] --> B[AI model<br/>strict JSON]
     B --> C{Checks}
     C -->|errors| B
     C -->|pass| Q[(queue.json<br/>pending)]
@@ -88,7 +88,7 @@ flowchart LR
 | File | Job |
 |---|---|
 | `tt_poster/brief.py` | reads the brief |
-| `tt_poster/drafter.py` | Claude with a JSON schema, retry with problems, `OfflineDrafter` |
+| `tt_poster/drafter.py` | AI model with a JSON schema, retry with problems, `OfflineDrafter` |
 | `tt_poster/validate.py` | caption checks |
 | `tt_poster/queue.py` | approval queue, post-settings rules from the Content Sharing Guidelines, `review.html` |
 | `tt_poster/video.py` | chunk plan, content type, ffprobe limits |
@@ -113,7 +113,7 @@ TikTok side (free): create an app at https://developers.tiktok.com/apps/, add **
 ```bash
 python -m tt_poster auth                              # sign in, paste back the address you land on
 python -m tt_poster whoami                            # account, privacy options, max video length
-python -m tt_poster draft briefs/standing-desk.md     # Claude writes the caption into the queue
+python -m tt_poster draft briefs/standing-desk.md     # AI writes the caption into the queue
 python -m tt_poster review --open
 python -m tt_poster approve 4efe4528 --by "Your Name" --privacy SELF_ONLY --agree-music-terms --allow-comment
 python -m tt_poster publish --dry-run
@@ -143,7 +143,7 @@ CI runs lint and tests on every push with no secrets.
 
 ## Tested live on 2026-11-05
 
-- **Claude (claude-sonnet-5-5), real API:** one caption from the standing-desk brief, 290 characters. It passed every check on the first try for 796 input and 134 output tokens, and used only the brief's three facts.
+- **Third-party AI model, real API:** one caption from the standing-desk brief, 290 characters. It passed every check on the first try for 796 input and 134 output tokens, and used only the brief's three facts.
 - **Real 27.5 MB, 12-second 1080x1920 H.264 clip** made with ffmpeg. `ffprobe` passed it against TikTok's limits.
   - Approving without a privacy level was refused.
   - A `PUBLIC_TO_EVERYONE` approval was stopped by the unaudited guard.
@@ -158,7 +158,7 @@ CI runs lint and tests on every push with no secrets.
 
 - **Submitted 6 Nov 2026** (Login Kit `user.info.basic` + Content Posting API `video.upload`, upload-to-inbox only).
 - **Rejected 17 Nov 2026** for two fields: the app icon did not match the website favicon, and the website was a bare landing page.
-- **Fixed 17 Nov 2026:** the website ([parishsynthmind.github.io/short-video-publishing-client](https://parishsynthmind.github.io/short-video-publishing-client/)) is now a full product site, and its favicon and header logo are generated from the exact icon on the app. **Resubmitted 17 Nov 2026, in review.**
+- **Fixed 17 Nov 2026:** the website ([parishsynthmind.github.io/short-video-publishing-client](https://parishsynthmind.github.io/short-video-publishing-client/)) is now a full product site, and its favicon and header logo are generated from the exact icon on the app.
 
 ## Not proven yet
 

@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="icon" href="favicon.ico" sizes="any"><link rel="icon" type="image/png" sizes="16x16" href="favicon-16.png"><link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png"><link rel="icon" type="image/png" sizes="192x192" href="favicon-192.png"><link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
-<title>Content Posting Client: AI captions, your approval, official TikTok upload</title>
+<title>Content Posting Client: AI captions, your approval, upload through TikTok's official API</title>
 <meta name="description" content="Content Posting Client drafts a TikTok caption with AI, waits for your approval, then uploads the video to your own TikTok inbox as a draft through TikTok's official Login Kit and Content Posting API.">
 <meta property="og:title" content="Content Posting Client"><meta property="og:image" content="favicon-512.png">
 <style>
@@ -72,7 +72,7 @@ Posting API. Nothing leaves your computer until you say so.</p>
 <div class="card"><h3>AI caption drafts</h3><p>Give it the topic, audience, tone and the facts it may use. It drafts a caption and hashtags that stick to those facts.</p></div>
 <div class="card"><h3>Automatic checks</h3><p>Every draft is checked against TikTok's length limit and for invented figures, links, @mentions and spammy hashtags before you see it.</p></div>
 <div class="card"><h3>Your approval, every time</h3><p>Each caption waits in an approval queue. You edit, approve or reject it. Nothing is ever sent without your approval.</p></div>
-<div class="card"><h3>Official TikTok upload</h3><p>Approved videos go to your TikTok inbox as a draft through the Content Posting API. You finish and post it in the TikTok app.</p></div>
+<div class="card"><h3>Upload through TikTok's official API</h3><p>Approved videos go to your TikTok inbox as a draft through the Content Posting API. You finish and post it in the TikTok app.</p></div>
 <div class="card"><h3>Your account, your control</h3><p>You sign in on TikTok's own page and choose what to allow. You can remove access at any time.</p></div>
 <div class="card"><h3>Open source</h3><p>The full code is public under the MIT licence, with tests that run on every change.</p></div>
 </div>
@@ -109,7 +109,7 @@ never likes, follows, comments or messages on your behalf.</p>
 <ul>
 <li>Your TikTok sign-in tokens are kept on your own computer (in the macOS Keychain or a private file) and are never sent to us.</li>
 <li>Briefs, captions and the approval queue are local files on your computer.</li>
-<li>Your video and caption go only to TikTok, and only after you approve them. The brief is sent to Anthropic's Claude API to draft the caption; you can skip that and write the caption yourself.</li>
+<li>Your video and caption go only to TikTok, and only after you approve them. The brief is sent to a third-party AI service to draft the caption; you can skip that and write the caption yourself.</li>
 <li>We run no server that stores your data, we do not sell data and we show no ads.</li>
 </ul>
 <p>Full details are in the <a href="privacy.html">Privacy Policy</a> and the <a href="terms.html">Terms of Service</a>.</p>
@@ -119,7 +119,7 @@ never likes, follows, comments or messages on your behalf.</p>
 <h2>Good to know</h2>
 <ul>
 <li><b>Uploads arrive as drafts.</b> The app sends your video to your TikTok inbox. You publish it from the TikTok app, so you always have the final say.</li>
-<li><b>It runs on your own computer.</b> There is no account to create with us and no web login: you install it and sign in with TikTok.</li>
+<li><b>Built for any creator.</b> Solo creators and small studios can install it on the computer they create on and use it with their own TikTok account. There is no account to create with us and no web login: you install it and sign in with TikTok.</li>
 <li><b>Video only.</b> Photo posts and scheduling are not part of the app.</li>
 <li><b>Independent.</b> Content Posting Client is not made, endorsed or sponsored by TikTok.</li>
 </ul>
@@ -132,7 +132,7 @@ never likes, follows, comments or messages on your behalf.</p>
 <details><summary>Which TikTok permissions does it ask for?</summary><p>Two: <code>user.info.basic</code> (your basic profile, used to show your TikTok name) and <code>video.upload</code> (to send your approved video to your inbox as a draft).</p></details>
 <details><summary>How do I disconnect it?</summary><p>Run <code>python -m tt_poster revoke</code>, or in the TikTok app go to Settings and privacy, Security, Manage app permissions, and remove Content Posting Client. Then delete the local files.</p></details>
 <details><summary>Do I have to use the AI captions?</summary><p>No. You can write or paste your own caption and still use the approval queue and the upload.</p></details>
-<details><summary>What does it cost?</summary><p>The app is free and open source. If you use AI drafting you need your own Anthropic API key, billed by Anthropic.</p></details>
+<details><summary>What does it cost?</summary><p>The app is free and open source. If you use AI drafting you need your own API key for the AI service you choose, billed by that provider.</p></details>
 </div></section>
 
 <section id="contact"><div class="wrap">
