@@ -17,12 +17,12 @@ You can test in **sandbox** straight away while those are pending.
    - **App name:** `Content Posting Client`
    - **Category:** Productivity (or Business)
    - **Description:** "Lets me post my own videos to my own TikTok account after I approve each caption."
-   - **Terms of Service URL:** `https://parishsynthmind.github.io/tiktok-content-posting-client/terms.html`
-   - **Privacy Policy URL:** `https://parishsynthmind.github.io/tiktok-content-posting-client/privacy.html`
-   - **Platforms:** tick **Web**. Website URL: `https://parishsynthmind.github.io/tiktok-content-posting-client/`
+   - **Terms of Service URL:** `https://parishsynthmind.github.io/short-video-publishing-client/terms.html`
+   - **Privacy Policy URL:** `https://parishsynthmind.github.io/short-video-publishing-client/privacy.html`
+   - **Platforms:** tick **Web**. Website URL: `https://parishsynthmind.github.io/short-video-publishing-client/`
    - If TikTok asks to verify that website, tell me. I will add the verification file it gives you.
 3. **Add products** (Add products section on the app page):
-   - **Login Kit:** add the Redirect URI `https://parishsynthmind.github.io/tiktok-content-posting-client/callback/` exactly. TikTok only accepts https addresses, which is why it is a web page and not localhost.
+   - **Login Kit:** add the Redirect URI `https://parishsynthmind.github.io/short-video-publishing-client/callback/` exactly. TikTok only accepts https addresses, which is why it is a web page and not localhost.
    - **Content Posting API:** switch on **Direct Post**.
    - **Scopes:** make sure the app has `user.info.basic`, `video.upload` and `video.publish`.
 4. **Sandbox, so you can test today:**

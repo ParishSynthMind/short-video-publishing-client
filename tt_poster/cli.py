@@ -19,7 +19,7 @@ from .tokens import TokenStoreError, make_store, save_token_response, seconds_le
 from .validate import validate
 from .video import VideoError, file_digest
 
-DEFAULT_REDIRECT = "https://parishsynthmind.github.io/tiktok-content-posting-client/callback/"
+DEFAULT_REDIRECT = "https://parishsynthmind.github.io/short-video-publishing-client/callback/"
 
 
 def _queue_dir() -> Path:
