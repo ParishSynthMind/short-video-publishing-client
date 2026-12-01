@@ -253,7 +253,7 @@ def render_review_html(items: List[dict], queue_path: str = "queue/queue.json",
     body = "".join(cards) or "<p>The queue is empty.</p>"
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>TikTok caption approval queue</title>
+<title>Content Posting Client: caption approval</title>
 <style>
 body {{ font-family: -apple-system, Segoe UI, Roboto, sans-serif; background:#f1f1f2; margin:0; padding:24px; }}
 h1 {{ font-size:22px; margin:0 0 4px; }} .sub {{ color:#555; margin-bottom:20px; }}
@@ -263,9 +263,9 @@ h1 {{ font-size:22px; margin:0 0 4px; }} .sub {{ color:#555; margin-bottom:20px;
 .badge {{ color:#fff; border-radius:12px; padding:2px 10px; font-size:12px; text-transform:uppercase; }}
 .post {{ white-space:pre-wrap; font-size:15px; line-height:1.5; color:#191919; }}
 .checks {{ font-size:13px; padding-left:18px; }} .error {{ color:#c62828; }} .warning {{ color:#b26a00; }}
-.ok {{ color:#1a7f37; }} pre {{ background:#f6f8fa; padding:10px; border-radius:6px; font-size:12px; }}
+.ok {{ color:#1a7f37; }} pre {{ white-space:pre-wrap; word-break:break-all; background:#f6f8fa; padding:10px; border-radius:6px; font-size:12px; }}
 </style></head><body>
-<h1 style="max-width:640px;margin:0 auto 4px">TikTok caption approval queue</h1>
+<h1 style="max-width:640px;margin:0 auto 4px">Caption approval</h1>
 <p class="sub" style="max-width:640px;margin:0 auto 20px">Read-only view of {html.escape(queue_path)}.
 Nothing here is posted until it is approved from the command line, with a privacy level chosen.</p>
 {body}
