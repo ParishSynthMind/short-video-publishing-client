@@ -35,6 +35,8 @@ def err(code, message=""):
     return {"error": {"code": code, "message": message, "log_id": LOG_ID}}
 
 
+USER = {"user": {"open_id": "oid", "union_id": "uid", "display_name": "Desk Shop",
+                 "avatar_url": "https://p16-sign.tiktokcdn-us.com/tos-useast5-avt-0068-tx/a~c5_168x168.jpeg"}}
 CREATOR = {"creator_avatar_url": "https://lf16-tt4d.tiktokcdn.com/obj/tiktok-open-platform/x",
            "creator_username": "deskshop", "creator_nickname": "Desk Shop",
            "privacy_level_options": ["PUBLIC_TO_EVERYONE", "MUTUAL_FOLLOW_FRIENDS", "SELF_ONLY"],

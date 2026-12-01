@@ -12,7 +12,7 @@ from tt_poster.tiktok import (AUTH_URL, AuthError, BadRequest, PostingBlocked, P
                               exchange_code, parse_redirect, refresh_token, revoke)
 from tt_poster.video import plan_chunks
 
-from .conftest import API, CREATOR, LOG_ID, UPLOAD_URL, err, ok
+from .conftest import API, CREATOR, LOG_ID, UPLOAD_URL, USER, err, ok
 
 TOKEN = "act.example12345Example12345Example"
 TOKEN_RESPONSE = {"access_token": TOKEN, "expires_in": 86400, "open_id": "asdf-12345c-1a2s3d-ac98-asdf123as12as34",
@@ -84,7 +84,33 @@ def test_revoke():
         revoke(TOKEN, "ck", "cs")
 
 
-# ---------- creator_info ----------
+# ---------- user info (Display API) ----------
+
+@responses.activate
+def test_user_info_request_and_shape():
+    responses.get(API + "/v2/user/info/", json=ok(USER))
+    info = client()[0].user_info()
+    assert (info.display_name, info.open_id, info.avatar_url) == ("Desk Shop", "oid", USER["user"]["avatar_url"])
+    req = responses.calls[0].request
+    assert req.method == "GET" and req.headers["Authorization"] == f"Bearer {TOKEN}"
+    assert urllib.parse.parse_qs(urllib.parse.urlparse(req.url).query) == {
+        "fields": ["open_id,union_id,avatar_url,display_name"]}      # all user.info.basic, no username
+    assert req.body is None and "Content-Type" not in req.headers
+
+
+@responses.activate
+def test_scope_error_names_the_missing_scope():
+    """An upload-only token (user.info.basic, video.upload) asking for Direct Post creator info."""
+    responses.post(API + "/v2/post/publish/creator_info/query/", status=401, json=err("scope_not_authorized"))
+    with pytest.raises(ScopeError, match="missing video.publish") as e:
+        client()[0].creator_info()
+    assert "video.upload" not in str(e.value)
+    responses.get(API + "/v2/user/info/", status=401, json=err("scope_not_authorized"))
+    with pytest.raises(ScopeError, match="missing user.info.basic"):
+        client()[0].user_info()
+
+
+# ---------- creator_info (Direct Post only) ----------
 
 @responses.activate
 def test_creator_info_request_and_shape():

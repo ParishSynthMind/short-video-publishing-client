@@ -32,13 +32,19 @@ def _queue() -> ApprovalQueue:
     return ApprovalQueue(_queue_dir() / "queue.json")
 
 
-def _creator_dict(store_kind: Optional[str] = None) -> Optional[dict]:
-    """Who the page will post as. `review` looks it up live (and caches it in the queue folder);
-    every other command re-uses the cache. None when not signed in, so the page still renders offline."""
-    cache = _queue_dir() / "creator.json"
+def _direct_post_enabled() -> bool:
+    """Direct Post needs the video.publish scope. Off by default: this app is upload-only."""
+    return os.environ.get("TIKTOK_DIRECT_POST", "false").lower() == "true"
+
+
+def _account(store_kind: Optional[str] = None) -> Optional[dict]:
+    """Who the page will post as (display name and avatar, from user info). `review` and `whoami`
+    look it up live and cache it in the queue folder; every other command re-uses the cache. None
+    when not signed in, so the page still renders offline."""
+    cache = _queue_dir() / "account.json"
     if store_kind is not None:
         try:
-            info = dataclasses.asdict(make_client(make_store(store_kind)).creator_info())
+            info = dataclasses.asdict(make_client(make_store(store_kind)).user_info())
             cache.parent.mkdir(parents=True, exist_ok=True)
             cache.write_text(json.dumps(info), encoding="utf-8")
             return info
@@ -53,7 +59,7 @@ def _creator_dict(store_kind: Optional[str] = None) -> Optional[dict]:
 def _write_review(queue: ApprovalQueue, store_kind: Optional[str] = None) -> Path:
     out = _queue_dir() / "review.html"
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(render_review_html(queue.load(), str(queue.path), _creator_dict(store_kind)), encoding="utf-8")
+    out.write_text(render_review_html(queue.load(), str(queue.path), _account(store_kind)), encoding="utf-8")
     return out
 
 
@@ -95,12 +101,21 @@ def cmd_auth(args) -> int:
 
 def cmd_whoami(args) -> int:
     store = make_store(args.store)
-    info = make_client(store).creator_info()
-    print(f"Posting as @{info.username} ({info.nickname})")
-    print(f"Privacy options: {', '.join(info.privacy_level_options)}")
-    print(f"Comments {'off' if info.comment_disabled else 'allowed'}, "
-          f"duets {'off' if info.duet_disabled else 'allowed'}, "
-          f"stitches {'off' if info.stitch_disabled else 'allowed'}; max video {info.max_video_post_duration_sec}s")
+    client = make_client(store)
+    user = client.user_info()
+    cache = _queue_dir() / "account.json"
+    cache.parent.mkdir(parents=True, exist_ok=True)
+    cache.write_text(json.dumps(dataclasses.asdict(user)), encoding="utf-8")
+    print(f"Signed in to TikTok as {user.display_name or '(no display name)'}")
+    print("Approved videos go to this account's TikTok inbox as drafts; privacy, comments, duet, stitch "
+          "and disclosure are chosen in the TikTok app when finishing the post.")
+    if args.creator_info:
+        info = client.creator_info()
+        print(f"Direct Post creator info: @{info.username} ({info.nickname}); "
+              f"privacy options {', '.join(info.privacy_level_options)}; "
+              f"comments {'off' if info.comment_disabled else 'allowed'}, "
+              f"duets {'off' if info.duet_disabled else 'allowed'}, "
+              f"stitches {'off' if info.stitch_disabled else 'allowed'}; max video {info.max_video_post_duration_sec}s")
     print(f"Sign in again within {seconds_left(store, 'refresh_expires_at') / 86400:.0f} days")
     return 0
 
@@ -139,6 +154,20 @@ def cmd_list(args) -> int:
 
 
 def cmd_approve(args) -> int:
+    if args.mode == "inbox":
+        extras = [f for f in ("privacy", "agree_music_terms", "allow_comment", "allow_duet", "allow_stitch",
+                              "your_brand", "branded_content") if getattr(args, f)]
+        if extras:
+            raise QueueError("--" + ", --".join(e.replace("_", "-") for e in extras) + " only apply to "
+                             "--mode direct; an inbox draft's settings are chosen in the TikTok app")
+        item = _queue().approve(args.id, args.by, {"mode": "inbox"})
+        _write_review(_queue())
+        print(f"Approved {item['id']}. `publish` sends it to your TikTok inbox as a draft; you choose privacy, "
+              "comments, duet, stitch and disclosure in the TikTok app when you post it.")
+        return 0
+    if not _direct_post_enabled():
+        raise QueueError("Direct Post is switched off: this app is upload-only (video.upload). Approve without "
+                         "--mode direct, or set TIKTOK_DIRECT_POST=true once the app has the video.publish scope")
     settings = {
         "mode": args.mode, "privacy_level": args.privacy, "music_consent": args.agree_music_terms,
         "allow_comment": args.allow_comment, "allow_duet": args.allow_duet, "allow_stitch": args.allow_stitch,
@@ -147,10 +176,8 @@ def cmd_approve(args) -> int:
     }
     item = _queue().approve(args.id, args.by, settings)
     _write_review(_queue())
-    print(f"Approved {item['id']} as a {args.mode} post"
-          + (f", privacy {args.privacy}." if args.mode == "direct" else " (lands in your TikTok inbox)."))
-    if args.mode == "direct":
-        print(consent_line(settings))
+    print(f"Approved {item['id']} as a Direct Post, privacy {args.privacy}.")
+    print(consent_line(settings))
     return 0
 
 
@@ -182,7 +209,8 @@ def cmd_publish(args) -> int:
     client = None if args.dry_run else make_client(make_store(args.store))
     audited = os.environ.get("TIKTOK_APP_AUDITED", "false").lower() == "true"
     run = publish_approved(queue, PostedLog(_queue_dir() / "posted-log.jsonl"), load_brief, client,
-                           audited=audited, dry_run=args.dry_run, only=args.id, wait_seconds=args.wait)
+                           audited=audited, dry_run=args.dry_run, only=args.id, wait_seconds=args.wait,
+                           direct_enabled=_direct_post_enabled())
     _write_review(queue)
     return run.exit_code
 
@@ -212,7 +240,10 @@ def build_parser() -> argparse.ArgumentParser:
     a.add_argument("--redirected-url", help="the address TikTok redirected to (otherwise asked for)")
     a.set_defaults(func=cmd_auth)
 
-    sub.add_parser("whoami", help="creator info: who you post as and what is allowed").set_defaults(func=cmd_whoami)
+    w = sub.add_parser("whoami", help="who you are signed in as (TikTok display name)")
+    w.add_argument("--creator-info", action="store_true",
+                   help="also query Direct Post creator info (needs the video.publish scope; off by default)")
+    w.set_defaults(func=cmd_whoami)
 
     d = sub.add_parser("draft", help="write a caption for a video into the approval queue")
     d.add_argument("brief")
@@ -228,11 +259,12 @@ def build_parser() -> argparse.ArgumentParser:
 
     sub.add_parser("list", help="list the queue").set_defaults(func=cmd_list)
 
-    ap = sub.add_parser("approve", help="approve a caption and choose how it is posted")
+    ap = sub.add_parser("approve", help="approve a caption and video for upload to your TikTok inbox")
     ap.add_argument("id")
     ap.add_argument("--by", required=True)
-    ap.add_argument("--mode", choices=["direct", "inbox"], default="direct",
-                    help="direct = post now; inbox = send to your TikTok inbox to finish in the app")
+    ap.add_argument("--mode", choices=["inbox", "direct"], default="inbox",
+                    help="inbox (default) = draft in your TikTok inbox, finished in the app; direct = Direct Post, "
+                         "needs video.publish and TIKTOK_DIRECT_POST=true. The options below are Direct Post only")
     ap.add_argument("--privacy", choices=["PUBLIC_TO_EVERYONE", "MUTUAL_FOLLOW_FRIENDS", "FOLLOWER_OF_CREATOR",
                                           "SELF_ONLY"], help="required for direct posts, no default")
     ap.add_argument("--agree-music-terms", action="store_true",
@@ -256,7 +288,7 @@ def build_parser() -> argparse.ArgumentParser:
     e.add_argument("--hashtags", help="comma separated, without #")
     e.set_defaults(func=cmd_edit)
 
-    pb = sub.add_parser("publish", help="post every approved caption and video")
+    pb = sub.add_parser("publish", help="upload every approved video to your TikTok inbox as a draft")
     pb.add_argument("--dry-run", action="store_true", help="show the exact requests, send nothing")
     pb.add_argument("--id", help="post only this one")
     pb.add_argument("--wait", type=float, default=600, help="seconds to wait for TikTok processing")

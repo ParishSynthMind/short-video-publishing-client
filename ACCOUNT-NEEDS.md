@@ -23,8 +23,8 @@ You can test in **sandbox** straight away while those are pending.
    - If TikTok asks to verify that website, tell me. I will add the verification file it gives you.
 3. **Add products** (Add products section on the app page):
    - **Login Kit:** add the Redirect URI `https://parishsynthmind.github.io/short-video-publishing-client/callback/` exactly. TikTok only accepts https addresses, which is why it is a web page and not localhost.
-   - **Content Posting API:** switch on **Direct Post**.
-   - **Scopes:** make sure the app has `user.info.basic`, `video.upload` and `video.publish`.
+   - **Content Posting API:** leave **Direct Post** OFF. The app is upload-only: videos go to the TikTok inbox as drafts.
+   - **Scopes:** `user.info.basic` and `video.upload` only (no `video.publish`).
 4. **Sandbox, so you can test today:**
    - Turn on Sandbox at the top of the app page and create a sandbox.
    - Under **Target users**, press **Add account** and log in with the TikTok account to test on. It can take up to an hour to show.
@@ -40,16 +40,11 @@ You can test in **sandbox** straight away while those are pending.
 ## The live test, once the sandbox app exists
 
 1. `python -m tt_poster auth`: TikTok's sign-in page opens and you press **Authorize**. You then land on the "Sign-in finished" page; copy its address into the terminal. The tokens are saved to the Keychain.
-2. `python -m tt_poster whoami`: shows the account, the privacy options TikTok offers it, and the longest video it may post.
-3. Draft a caption for a real short clip, then approve it with `--privacy SELF_ONLY --agree-music-terms`. Run `publish --dry-run` first, then `publish`. The tool uploads the clip, polls the status until `PUBLISH_COMPLETE`, and the video shows in the app as **Only me**. Delete it afterwards if you like.
+2. `python -m tt_poster whoami`: shows the TikTok display name you are signed in as (from user info).
+3. Draft a caption for a real short clip, check it with `review --open`, then `approve ID --by "Your Name"`. Run `publish --dry-run` first, then `publish`. The tool uploads the clip and polls the status until `SEND_TO_USER_INBOX`; the draft shows in your TikTok inbox, where you add the caption, choose the settings and post it (or discard it).
 4. Run `publish` again to prove the duplicate guard skips it, and check `queue/posted-log.jsonl`.
 
-**Important for step 3:** until the audit passes, TikTok also requires the account to be set to **private** at the moment of posting. If your real channel is public, either:
-
-- use a spare TikTok account as the sandbox target user, or
-- try `--mode inbox` first, which puts the clip in your TikTok inbox as a draft for you to finish or discard in the app.
-
-If TikTok still refuses, the account goes private for five minutes during the test and back to public straight after.
+**Direct Post (optional, not used by this app's review):** it needs `video.publish`, an audit to post publicly, and `TIKTOK_DIRECT_POST=true`. Until the audit, TikTok only allows `SELF_ONLY` posts to a private account.
 
 ## Good to know
 

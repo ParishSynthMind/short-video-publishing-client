@@ -2,10 +2,12 @@
 marks it `approved`. Approval is pinned to a hash of the caption AND the video file, so changing
 either after approval drops it back to `pending`.
 
-Approving also records the post settings TikTok's Content Sharing Guidelines say the user must
-choose themselves: the privacy level (no default), whether comments, duets and stitches are
-allowed (all off unless ticked), the commercial content disclosure, and consent to TikTok's
-Music Usage Confirmation.
+By default an approved video goes to the creator's TikTok inbox as a draft (scope video.upload),
+and the creator chooses privacy, comments, duet, stitch and disclosure in the TikTok app, so
+approving records no post settings. Only the optional Direct Post mode (scope video.publish)
+records the settings TikTok's Content Sharing Guidelines say the user must choose themselves:
+the privacy level (no default), whether comments, duets and stitches are allowed (all off unless
+ticked), the commercial content disclosure, and consent to TikTok's Music Usage Confirmation.
 
 queue.json is the source of truth, written atomically. review.html is a read-only view of it.
 """
@@ -133,8 +135,9 @@ class ApprovalQueue:
 
 
 def check_settings(s: dict) -> None:
-    """The rules from TikTok's Content Sharing Guidelines that can be enforced before posting."""
-    mode = s.get("mode", "direct")
+    """The rules from TikTok's Content Sharing Guidelines that can be enforced before a Direct Post.
+    An inbox upload carries no settings: the creator sets them in the TikTok app."""
+    mode = s.get("mode", "inbox")
     if mode not in ("direct", "inbox"):
         raise QueueError("mode must be direct or inbox")
     if mode == "direct":
@@ -154,70 +157,43 @@ def consent_line(s: dict) -> str:
     return "By posting, you agree to TikTok's Music Usage Confirmation."
 
 
-PRIVACY_LABELS = {"PUBLIC_TO_EVERYONE": "Everyone", "MUTUAL_FOLLOW_FRIENDS": "Friends",
-                  "FOLLOWER_OF_CREATOR": "Followers", "SELF_ONLY": "Only me"}
-
-
-def _approval_form(item: dict, creator: Optional[dict]) -> str:
-    """The pending-card controls: who it posts as, a preview, the creator's own choices (no privacy
-    default, interactions off, commercial disclosure off) and the consent line. It only builds the
-    approve command for the person to run, so the page itself can never publish anything."""
+def _approval_form(item: dict, account: Optional[dict]) -> str:
+    """The pending-card view: who it goes to (TikTok display name and avatar from user info), a
+    preview of the video, the caption to copy, and what happens next. It only shows the approve
+    command for the person to run, so the page itself can never send anything."""
     esc = html.escape
-    who = (f'Posting as <b>{esc(creator["nickname"])}</b> (@{esc(creator["username"])})' if creator
-           else "Posting as: run <code>python -m tt_poster whoami</code> to load your account")
-    options = (creator or {}).get("privacy_level_options") or list(PRIVACY_LABELS)
-    opts = '<option value="" selected>Choose who can view this video</option>' + "".join(
-        f'<option value="{esc(o)}">{esc(PRIVACY_LABELS.get(o, o))}</option>' for o in options)
-    off = {k: (creator or {}).get(f"{k}_disabled", False) for k in ("comment", "duet", "stitch")}
-    boxes = "".join(
-        f'<label><input type="checkbox" data-k="{k}" {"disabled" if off[k] else ""}> Allow {k}s'
-        f'{" (turned off in your TikTok settings)" if off[k] else ""}</label> '
-        for k in ("comment", "duet", "stitch"))
+    if account and account.get("display_name"):
+        avatar = (f'<img class="avatar" src="{esc(account["avatar_url"])}" alt="" width="40" height="40" '
+                  f'onerror="this.remove()">' if account.get("avatar_url") else "")
+        who = f'{avatar}<span>Posting as <b>{esc(account["display_name"])}</b></span>'
+    else:
+        who = "Posting as: run <code>python -m tt_poster whoami</code> to load your account"
     video = item.get("video")
     preview = (f'<video controls preload="metadata" width="270" src="{esc(Path(video).resolve().as_uri())}"></video>'
                if video else "")
-    mdur = (creator or {}).get("max_video_post_duration_sec")
-    dur = f' Longest video your account can post: {int(mdur)} s.' if mdur else ""
     return f"""<div class="form" data-id="{esc(item['id'])}">
-  <p class="meta">{who}.{dur}</p>{preview}
-  <p><label>Privacy <select data-k="privacy">{opts}</select></label></p>
-  <p>{boxes}</p>
-  <p><label><input type="checkbox" data-k="disclose"> This video promotes a brand or business</label>
-  <span data-k="brandbox" hidden> <label><input type="radio" name="b{esc(item['id'])}" data-k="your_brand"> Your brand</label>
-  <label><input type="radio" name="b{esc(item['id'])}" data-k="branded_content"> Branded content (paid partnership, cannot be private)</label></span></p>
-  <p class="meta" data-k="consent">By posting, you agree to TikTok's Music Usage Confirmation.</p>
-  <p class="meta">Uploads go to your TikTok inbox as a draft. Processing can take a few minutes: open the TikTok notification to finish and post.</p>
-  <pre data-k="cmd">Choose a privacy level to build the approve command.</pre>
+  <p class="who">{who}</p>{preview}
+  <p class="note">This sends the video to your TikTok inbox as a <b>DRAFT</b>. You choose privacy, comments, duet,
+  stitch and any branded-content settings in the TikTok app when you finish and post it.</p>
+  <p class="meta">TikTok does not take a caption with an inbox draft: <button type="button" class="copy">Copy caption</button>
+  and paste it when you finish the post. Processing can take a few minutes; tap the TikTok inbox notification to finish.</p>
 </div>"""
 
 
-_FORM_JS = """<script>
-document.querySelectorAll('.form').forEach(function (f) {
-  var q = function (k) { return f.querySelector('[data-k=' + k + ']'); };
-  function update() {
-    var branded = q('branded_content').checked, mine = q('your_brand').checked;
-    q('brandbox').hidden = !q('disclose').checked;
-    q('consent').textContent = branded
-      ? "By posting, you agree to TikTok's Branded Content Policy and Music Usage Confirmation."
-      : "By posting, you agree to TikTok's Music Usage Confirmation.";
-    var priv = q('privacy'), cmd = q('cmd');
-    Array.prototype.forEach.call(priv.options, function (o) { if (o.value === 'SELF_ONLY' || o.value) o.disabled = branded && o.value === 'SELF_ONLY'; });
-    if (!priv.value) { cmd.textContent = 'Choose a privacy level to build the approve command.'; return; }
-    var c = 'python -m tt_poster approve ' + f.dataset.id + ' --by "your name" --mode inbox --privacy ' + priv.value + ' --agree-music-terms';
-    ['comment', 'duet', 'stitch'].forEach(function (k) { if (q(k).checked) c += ' --allow-' + k; });
-    if (q('disclose').checked && mine) c += ' --your-brand';
-    if (q('disclose').checked && branded) c += ' --branded-content';
-    cmd.textContent = c;
-  }
-  f.addEventListener('change', update);
+_COPY_JS = """<script>
+document.querySelectorAll('.copy').forEach(function (b) {
+  b.addEventListener('click', function () {
+    var text = b.closest('.card').querySelector('.post').textContent;
+    navigator.clipboard.writeText(text).then(function () { b.textContent = 'Copied'; });
+  });
 });
 </script>"""
 
 
 def render_review_html(items: List[dict], queue_path: str = "queue/queue.json",
-                       creator: Optional[dict] = None) -> str:
+                       account: Optional[dict] = None) -> str:
     """A static, read-only review page. Approving is done with the CLI command shown on each card,
-    so the page itself can never publish anything."""
+    so the page itself can never send anything. `account` is the signed-in user from user info."""
     colours = {"pending": "#b26a00", "approved": "#1a7f37", "rejected": "#777", "published": "#fe2c55",
                "sent_to_inbox": "#25a3b8", "processing": "#6b4fbb",
                "failed": "#c62828"}
@@ -230,14 +206,17 @@ def render_review_html(items: List[dict], queue_path: str = "queue/queue.json",
             for c in item["checks"]) or '<li class="ok">All checks passed.</li>'
         action = ""
         if item["status"] == "pending":
-            action = _approval_form(item, creator) + (f'<pre>python -m tt_poster approve {esc(item["id"])} --by "your name" '
-                      f'--privacy SELF_ONLY --agree-music-terms\n'
+            action = _approval_form(item, account) + (f'<pre>python -m tt_poster approve {esc(item["id"])} --by "your name"\n'
                       f'python -m tt_poster reject {esc(item["id"])} --reason "..."</pre>')
         elif item["status"] == "approved":
             ps = item.get("post_settings") or {}
-            action = (f'<p class="meta">Approved by {esc(item["approved_by"])} at {esc(item["approved_at"])}: '
-                      f'{esc(ps.get("mode", ""))} post, privacy {esc(str(ps.get("privacy_level")))}, '
-                      f'comments {"on" if ps.get("allow_comment") else "off"}. {esc(consent_line(ps))}</p>')
+            by = f'Approved by {esc(item["approved_by"])} at {esc(item["approved_at"])}'
+            if ps.get("mode") == "direct":
+                action = (f'<p class="meta">{by}: Direct Post, privacy {esc(str(ps.get("privacy_level")))}, '
+                          f'comments {"on" if ps.get("allow_comment") else "off"}. {esc(consent_line(ps))}</p>')
+            else:
+                action = (f'<p class="meta">{by}. <code>publish</code> sends it to your TikTok inbox as a draft; '
+                          f'you choose the post settings in the TikTok app.</p>')
         elif item["status"] in ("published", "sent_to_inbox", "processing"):
             action = f'<p class="meta">{esc(item["status"])}: publish_id {esc(item.get("publish_id") or "")}</p>'
         cards.append(f"""
@@ -263,11 +242,13 @@ h1 {{ font-size:22px; margin:0 0 4px; }} .sub {{ color:#555; margin-bottom:20px;
 .badge {{ color:#fff; border-radius:12px; padding:2px 10px; font-size:12px; text-transform:uppercase; }}
 .post {{ white-space:pre-wrap; font-size:15px; line-height:1.5; color:#191919; }}
 .checks {{ font-size:13px; padding-left:18px; }} .error {{ color:#c62828; }} .warning {{ color:#b26a00; }}
-.ok {{ color:#1a7f37; }} pre {{ white-space:pre-wrap; word-break:break-all; background:#f6f8fa; padding:10px; border-radius:6px; font-size:12px; }}
+.ok {{ color:#1a7f37; }} .who {{ display:flex; align-items:center; gap:10px; font-size:15px; }}
+.avatar {{ border-radius:50%; }} .note {{ background:#eef6ff; border-left:4px solid #25a3b8; padding:8px 12px; font-size:14px; }}
+button.copy {{ font-size:12px; padding:2px 8px; cursor:pointer; }} pre {{ white-space:pre-wrap; word-break:break-all; background:#f6f8fa; padding:10px; border-radius:6px; font-size:12px; }}
 </style></head><body>
 <h1 style="max-width:640px;margin:0 auto 4px">Caption approval</h1>
 <p class="sub" style="max-width:640px;margin:0 auto 20px">Read-only view of {html.escape(queue_path)}.
-Nothing here is posted until it is approved from the command line, with a privacy level chosen.</p>
+Nothing here is sent to TikTok until it is approved from the command line.</p>
 {body}
-{_FORM_JS}
+{_COPY_JS}
 </body></html>"""

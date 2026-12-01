@@ -1,10 +1,17 @@
 """Posts approved captions, and only approved captions, with their videos.
 
 Gate before every post: status `approved`; caption AND video still match the approved hash;
-checks pass again; not already in the posted log. Then, as TikTok's Content Sharing Guidelines
-require: fresh creator_info, the creator must be able to post right now, the chosen privacy
-level must be one the creator offers, interactions the creator has switched off stay off, and
-the video must fit the creator's maximum duration. An app TikTok has not audited yet may only
+checks pass again; not already in the posted log; the video meets TikTok's limits.
+
+Default (upload-only, scope video.upload): the video goes to the creator's TikTok inbox through
+/v2/post/publish/inbox/video/init/. TikTok takes no caption, privacy or interaction settings with
+an inbox upload; the creator chooses those in the TikTok app when finishing the draft. So no
+creator_info call is made.
+
+Optional Direct Post (scope video.publish, TIKTOK_DIRECT_POST=true): as TikTok's Content Sharing
+Guidelines require, fresh creator_info, the creator must be able to post right now, the chosen
+privacy level must be one the creator offers, interactions the creator has switched off stay off,
+and the video must fit the creator's maximum duration. An app TikTok has not audited yet may only
 post SELF_ONLY, so anything else is stopped here with a plain message instead of a 403.
 """
 from __future__ import annotations
@@ -79,6 +86,7 @@ def build_post_info(cap: Caption, settings: dict, creator: Optional[CreatorInfo]
 
 def publish_approved(queue: ApprovalQueue, log: PostedLog, load_brief: Callable[[str], Brief],
                      client: Optional[TikTokClient], audited: bool = False, dry_run: bool = False,
+                     direct_enabled: bool = False,
                      only: Optional[str] = None, chunk_size: int = 10 * 1024 * 1024,
                      wait_seconds: float = 600, say: Callable[[str], None] = print,
                      prober: Optional[Callable] = None) -> PublishRun:
@@ -92,7 +100,7 @@ def publish_approved(queue: ApprovalQueue, log: PostedLog, load_brief: Callable[
     for item in items:
         iid = item["id"]
         settings = item.get("post_settings") or {}
-        mode = settings.get("mode", "direct")
+        mode = settings.get("mode", "inbox")
         cap = Caption.from_dict(item["draft"])
 
         def block(msg: str, status: str = "failed") -> None:
@@ -117,6 +125,12 @@ def publish_approved(queue: ApprovalQueue, log: PostedLog, load_brief: Callable[
         if cap.content_hash(digest) in posted:
             queue._update(iid, status="rejected", error="duplicate of a video already posted")
             run.outcomes.append(Outcome(iid, "skipped_duplicate", "same caption and video already in the posted log"))
+            continue
+        if mode == "direct" and not direct_enabled:
+            block("Direct Post is switched off: this app is upload-only (video.upload), so the video goes to "
+                  "the TikTok inbox as a draft. Approve again without --mode direct, or set "
+                  "TIKTOK_DIRECT_POST=true once the app has the video.publish scope", status="pending")
+            queue._update(iid, approved_hash=None, approved_by=None, approved_at=None, post_settings=None)
             continue
         if mode == "direct" and not audited and settings.get("privacy_level") != "SELF_ONLY":
             block("this app is not audited by TikTok yet, so it can only post SELF_ONLY; approve again with "
@@ -152,8 +166,8 @@ def publish_approved(queue: ApprovalQueue, log: PostedLog, load_brief: Callable[
         if client is None:
             raise TikTokError("no TikTok client; run `auth` first")
         try:
-            creator = client.creator_info()
             if mode == "direct":
+                creator = client.creator_info()
                 if settings["privacy_level"] not in creator.privacy_level_options:
                     block(f"privacy {settings['privacy_level']} is not offered to @{creator.username} "
                           f"(options: {', '.join(creator.privacy_level_options)})")
@@ -167,7 +181,9 @@ def publish_approved(queue: ApprovalQueue, log: PostedLog, load_brief: Callable[
                 init = client.init_direct_post(build_post_info(cap, settings, creator, brief.ai_generated),
                                                client.file_source(plan))
             else:
-                say(f"Sending to @{creator.username}'s TikTok inbox as a draft")
+                name = client.user_info().display_name
+                say(f"Sending to {name}'s TikTok inbox as a draft" if name
+                    else "Sending to your TikTok inbox as a draft")
                 init = client.init_inbox(client.file_source(plan))
             publish_id = init["publish_id"]
             queue._update(iid, status="processing", publish_id=publish_id)
@@ -205,7 +221,8 @@ def publish_approved(queue: ApprovalQueue, log: PostedLog, load_brief: Callable[
         posted.add(cap.content_hash(digest))
         detail = f"publish_id {publish_id}" + (f", post id {post_ids[0]}" if post_ids else "")
         if result == "sent_to_inbox":
-            detail += "; open TikTok and tap the inbox notification to finish the post"
+            detail += ("; open TikTok and tap the inbox notification to finish the post: add the caption and "
+                       "choose who can view it, comments, duet, stitch and disclosure there")
         run.outcomes.append(Outcome(iid, result, detail))
     for o in run.outcomes:
         say(f"{o.item_id}: {o.result} {o.detail}".rstrip())

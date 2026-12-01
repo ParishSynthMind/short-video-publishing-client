@@ -125,23 +125,28 @@ def test_consent_lines():
 def test_review_html(tmp_path, brief):
     q, item = _queue(tmp_path, brief, text=GOOD_CAPTION + " <b>x</b>")
     page = render_review_html(q.load())
-    assert "&lt;b&gt;" in page and "--privacy SELF_ONLY --agree-music-terms" in page and "clip.mp4" in page
-    q.approve(item["id"], "Owner", SETTINGS)
-    assert "Music Usage Confirmation" in render_review_html(q.load())
+    assert "&lt;b&gt;" in page and "clip.mp4" in page
+    assert f'approve {item["id"]} --by "your name"\n' in page and "--privacy" not in page
+    q.approve(item["id"], "Owner", {"mode": "inbox"})
+    page = render_review_html(q.load())
+    assert "inbox as a draft" in page and "Music Usage Confirmation" not in page
+    q2, item2 = _queue(tmp_path / "d", brief)
+    q2.approve(item2["id"], "Owner", SETTINGS)                    # optional Direct Post keeps its consent line
+    assert "Music Usage Confirmation" in render_review_html(q2.load())
 
 
 def test_brief_text_constant_is_valid():
     assert parse_brief(BRIEF_TEXT).max_hashtags == 4
 
 
-def test_review_form_shows_creator_choices(tmp_path, brief):
+def test_review_page_for_an_inbox_draft(tmp_path, brief):
     q, item = _queue(tmp_path, brief)
-    creator = {"username": "demo", "nickname": "Demo Creator", "privacy_level_options": ["SELF_ONLY", "FOLLOWER_OF_CREATOR"],
-               "comment_disabled": False, "duet_disabled": True, "stitch_disabled": False,
-               "max_video_post_duration_sec": 600}
-    page = render_review_html(q.load(), creator=creator)
-    assert "Demo Creator" in page and "<video" in page and "Choose who can view this video" in page
-    assert 'value="SELF_ONLY"' in page and 'value="PUBLIC_TO_EVERYONE"' not in page
-    assert "selected>Choose" in page and "checked" not in page.split("data-k=\"comment\"")[1][:60]
-    assert "turned off in your TikTok settings" in page and "Music Usage Confirmation" in page
+    account = {"open_id": "oid", "display_name": "Demo <Creator>", "avatar_url": "https://p16.example/a.jpeg"}
+    page = render_review_html(q.load(), account=account)
+    assert "Posting as <b>Demo &lt;Creator&gt;</b>" in page and 'src="https://p16.example/a.jpeg"' in page
+    assert "<video" in page and "Copy caption" in page
+    assert ("This sends the video to your TikTok inbox as a <b>DRAFT</b>. You choose privacy, comments, duet,\n"
+            "  stitch and any branded-content settings in the TikTok app") in page
+    for gone in ("<select", 'type="checkbox"', "Choose who can view", "Branded content (paid", "Music Usage"):
+        assert gone not in page                       # inbox uploads take no settings and need no consent line
     assert "Posting as: run" in render_review_html(q.load())

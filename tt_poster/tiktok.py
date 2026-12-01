@@ -1,8 +1,14 @@
-"""TikTok's official APIs only: Login Kit OAuth v2 and the Content Posting API.
+"""TikTok's official APIs only: Login Kit OAuth v2, the Display API's user info and the Content
+Posting API.
 
-Built against developers.tiktok.com: Login Kit for Web, Manage User Access Tokens, Content
-Posting API (Get Started, Query Creator Info, Direct Post, Upload to inbox, Media Transfer
-Guide, Get Post Status, Content Sharing Guidelines).
+Built against developers.tiktok.com: Login Kit for Web, Manage User Access Tokens, Get User Info,
+Content Posting API (Get Started - Upload, Media Transfer Guide, Get Post Status, and for the
+optional Direct Post mode: Query Creator Info, Direct Post, Content Sharing Guidelines).
+
+The app is upload-only by default: `video.upload` sends the video to the creator's TikTok inbox as a
+draft, and the creator picks privacy, interactions and disclosure in the TikTok app. Query Creator
+Info and Direct Post need the separate `video.publish` scope and are only used when Direct Post is
+switched on (TIKTOK_DIRECT_POST=true).
 """
 from __future__ import annotations
 
@@ -21,12 +27,15 @@ AUTH_URL = "https://www.tiktok.com/v2/auth/authorize/"
 API_BASE = "https://open.tiktokapis.com"
 TOKEN_PATH = "/v2/oauth/token/"
 REVOKE_PATH = "/v2/oauth/revoke/"
+USER_INFO_PATH = "/v2/user/info/"
+USER_FIELDS = ("open_id", "union_id", "avatar_url", "display_name")      # all user.info.basic
 CREATOR_INFO_PATH = "/v2/post/publish/creator_info/query/"
 DIRECT_INIT_PATH = "/v2/post/publish/video/init/"
 INBOX_INIT_PATH = "/v2/post/publish/inbox/video/init/"
 STATUS_PATH = "/v2/post/publish/status/fetch/"
 CANCEL_PATH = "/v2/post/publish/cancel/"
 SCOPES = ("user.info.basic", "video.upload")
+DIRECT_POST_SCOPE = "video.publish"     # only for the optional Direct Post mode
 PRIVACY_LEVELS = ("PUBLIC_TO_EVERYONE", "MUTUAL_FOLLOW_FRIENDS", "FOLLOWER_OF_CREATOR", "SELF_ONLY")
 FINAL_STATUSES = {"PUBLISH_COMPLETE", "FAILED", "SEND_TO_USER_INBOX"}
 JSON_CT = "application/json; charset=UTF-8"
@@ -47,7 +56,7 @@ class AuthError(TikTokError):
 
 
 class ScopeError(TikTokError):
-    """scope_not_authorized: the app or the user did not grant video.upload."""
+    """scope_not_authorized: the token does not carry the scope the endpoint needs."""
     exit_code = 3
 
 
@@ -100,8 +109,6 @@ PLAIN = {
     "spam_risk_user_banned_from_posting": "TikTok has blocked this account from posting",
     "reached_active_user_cap": "the app has reached its daily active-creator cap",
     "privacy_level_option_mismatch": "the chosen privacy level is not one this creator can use",
-    "scope_not_authorized":
-        "the token is missing video.upload; check the app's scopes and sign in again",
     "access_token_invalid": "the access token is invalid or expired",
 }
 
@@ -178,10 +185,21 @@ def revoke(token: str, client_key: str, client_secret: str,
         raise AuthError(f"revoke failed with HTTP {resp.status_code}")
 
 
+# ---------- Display API: who is signed in ----------
+
+@dataclass
+class UserInfo:
+    open_id: str
+    display_name: str
+    avatar_url: str
+    union_id: str = ""
+
+
 # ---------- Content Posting API ----------
 
 @dataclass
 class CreatorInfo:
+    """Direct Post only (Query Creator Info, scope video.publish)."""
     username: str
     nickname: str
     privacy_level_options: List[str]
@@ -205,12 +223,17 @@ class TikTokClient:
     def _headers(self) -> dict:
         return {"Authorization": f"Bearer {self._token}", "Content-Type": JSON_CT}
 
-    def _post(self, path: str, body: Optional[dict] = None) -> dict:
+    def _post(self, path: str, body: Optional[dict] = None, scope: str = "video.upload") -> dict:
+        return self._call("POST", path, scope, json=body)
+
+    def _call(self, method: str, path: str, scope: str, **kw) -> dict:
         refreshed = False
         attempt = 0
+        if kw.get("json") is None:
+            kw.pop("json", None)
         while True:
-            kw = {"json": body} if body is not None else {}
-            resp = self.s.post(self.base + path, headers=self._headers(), timeout=30, **kw)
+            headers = self._headers() if method == "POST" else {"Authorization": f"Bearer {self._token}"}
+            resp = self.s.request(method, self.base + path, headers=headers, timeout=30, **kw)
             try:
                 payload = resp.json()
             except ValueError:
@@ -232,12 +255,23 @@ class TikTokClient:
                 code = f"http_{resp.status_code}"
             cls = CODE_MAP.get(code, TikTokError)
             msg = PLAIN.get(code) or err.get("message") or f"TikTok returned {code}"
+            if code == "scope_not_authorized":
+                msg = (f"the token is missing {scope}, which {path} needs; check the app's scopes and sign in "
+                       "again")
             raise cls(f"{msg} [{code}, HTTP {resp.status_code}]", code=code, log_id=err.get("log_id", ""))
 
+    def user_info(self) -> UserInfo:
+        """GET /v2/user/info/ with user.info.basic fields: who the creator is (name and avatar)."""
+        d = self._call("GET", USER_INFO_PATH, "user.info.basic",
+                       params={"fields": ",".join(USER_FIELDS)}).get("user") or {}
+        return UserInfo(open_id=d.get("open_id", ""), display_name=d.get("display_name", ""),
+                        avatar_url=d.get("avatar_url", ""), union_id=d.get("union_id", ""))
+
     def creator_info(self) -> CreatorInfo:
-        """Must be called fresh before each post (Content Sharing Guidelines). Spam and cap
-        errors come back with HTTP 200 here, and are raised as PostingBlocked."""
-        d = self._post(CREATOR_INFO_PATH)
+        """Direct Post only: needs video.publish, so an upload-only token gets scope_not_authorized.
+        In Direct Post mode it must be called fresh before each post (Content Sharing Guidelines).
+        Spam and cap errors come back with HTTP 200 here, and are raised as PostingBlocked."""
+        d = self._post(CREATOR_INFO_PATH, scope=DIRECT_POST_SCOPE)
         return CreatorInfo(
             username=d.get("creator_username", ""), nickname=d.get("creator_nickname", ""),
             privacy_level_options=list(d.get("privacy_level_options", [])),
@@ -253,7 +287,8 @@ class TikTokClient:
     def init_direct_post(self, post_info: dict, source_info: dict) -> dict:
         if post_info.get("privacy_level") not in PRIVACY_LEVELS:
             raise BadRequest("post_info.privacy_level must be chosen explicitly; there is no default")
-        return self._post(DIRECT_INIT_PATH, {"post_info": post_info, "source_info": source_info})
+        return self._post(DIRECT_INIT_PATH, {"post_info": post_info, "source_info": source_info},
+                          scope=DIRECT_POST_SCOPE)
 
     def init_inbox(self, source_info: dict) -> dict:
         return self._post(INBOX_INIT_PATH, {"source_info": source_info})

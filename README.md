@@ -1,27 +1,29 @@
 # Content Posting Client
 
-An AI model writes a TikTok caption and hashtags from a short brief. The caption is checked and then waits in an **approval queue**. **Nothing is posted until a person approves it** and chooses the privacy level themselves. Approved videos go to the creator's own account through TikTok's official **Content Posting API**:
+An AI model writes a TikTok caption and hashtags from a short brief. The caption is checked and then waits in an **approval queue**. **Nothing is sent until a person approves it.** Approved videos go to the creator's own TikTok inbox **as a draft** through TikTok's official **Content Posting API** (upload, scope `video.upload`); the creator chooses privacy, comments, duet, stitch and any branded-content settings in the TikTok app when they finish and post it.
 
-- Login Kit OAuth sign-in
-- a fresh `creator_info` check before every post
-- direct post or upload to the TikTok inbox
+- Login Kit OAuth sign-in (`user.info.basic`, `video.upload`)
+- the signed-in creator's name and avatar from the Display API's `/v2/user/info/`
+- upload to the TikTok inbox as a draft
 - chunked file upload
 - status polling until TikTok finishes processing
 
-**Status (26 Nov 2026):** tested live on a TikTok sandbox account (sign-in, account lookup, one approved caption uploaded to the TikTok inbox as a draft). Public posting is NOT proven: TikTok refuses direct posts from an unaudited app, and TikTok's app review has not approved it yet (two rounds of form-field fixes so far).
+**Status (1 Dec 2026):** tested live on a TikTok sandbox account (sign-in, `whoami` from user info, one approved caption uploaded to the TikTok inbox as a draft). TikTok's app review has not approved the app yet.
 
-![The approval queue with an approved caption, its video and the post settings the approver chose](media/review-queue.png)
+![The approval page: the TikTok account it goes to, a preview of the video, the caption, and the note that it arrives as a draft](media/review-queue.png)
 
-*A real run on 2026-11-05: an AI model wrote the caption from `briefs/standing-desk.md`, using only the brief's facts.*
+*The approval page on 1 Dec 2026, signed in to a sandbox account.*
 
 ## TikTok's rules, and how this tool keeps to them
 
-- **Official API only:** Login Kit and the Content Posting API. No browser automation, no unofficial endpoints.
-- **Unaudited apps can only post privately.** Until TikTok audits an app, every post must be `SELF_ONLY`, to an account set to private, and at most 5 accounts can use it in 24 hours.
+- **Official API only:** Login Kit, the Display API's user info and the Content Posting API. No browser automation, no unofficial endpoints.
+- **Upload-only by default.** `inbox/video/init` takes the video and nothing else: no caption, privacy or interaction settings. So the tool asks for none of them, and tells the creator to finish the post in the TikTok app (as TikTok's upload guide asks: users are told to open the inbox notification to finish).
+- **Direct Post is optional and off.** It needs the separate `video.publish` scope, so it only runs with `TIKTOK_DIRECT_POST=true`. Everything below about privacy, interactions, consent and `creator_info` applies to Direct Post only. `creator_info` belongs to Direct Post too: called with an upload-only token, TikTok answers `scope_not_authorized` (HTTP 401).
+- **Unaudited apps can only Direct Post privately.** Until TikTok audits an app, every post must be `SELF_ONLY`, to an account set to private, and at most 5 accounts can use it in 24 hours.
   - The tool knows this (`TIKTOK_APP_AUDITED=false` by default). It stops a public post **before** calling TikTok, with a plain explanation instead of a 403.
   - If TikTok's `unaudited_client_can_only_post_to_private_accounts` error comes back anyway, it gets the same plain message.
 - **Sandbox mode** exists for testing with up to 10 of your own accounts. It also only allows private posts.
-- **The Content Sharing Guidelines are followed:**
+- **In Direct Post mode, the Content Sharing Guidelines are followed:**
   - `creator_info` is fetched fresh before every post, and if the creator can't post right now the tool stops.
   - The privacy level must be chosen by the person, from the options TikTok offers that creator. **There is no default.**
   - Comments, duets and stitches are **off unless ticked**, and stay off when the creator has disabled them in TikTok.
@@ -49,15 +51,15 @@ An AI model writes a TikTok caption and hashtags from a short brief. The caption
   - `ffprobe` check against TikTok's limits: 23 to 60 fps, 360 to 4096 px, H.264/H.265/VP8/VP9, and the creator's maximum duration.
   - **The chunk plan follows the Media Transfer Guide.** Chunks are 5 to 64 MB, the last one takes the remainder (up to 128 MB), files under 5 MB go in one piece, and `total_chunk_count = video_size // chunk_size`.
   - Each PUT goes to the full `upload_url` with `Content-Type`, `Content-Length` and `Content-Range: bytes first-last/total`. Earlier chunks expect 206 and the last expects 201.
-- **Posting.**
-  - `POST /v2/post/publish/video/init/` with `post_info` and `source_info` (or `/inbox/video/init/` for inbox mode).
-  - Upload, then poll `/v2/post/publish/status/fetch/` (30 a minute allowed) until `PUBLISH_COMPLETE`, `FAILED` (with `fail_reason`) or `SEND_TO_USER_INBOX`.
+- **Uploading.**
+  - `POST /v2/post/publish/inbox/video/init/` with `source_info` only (Direct Post mode: `/v2/post/publish/video/init/` with `post_info` too).
+  - Upload, then poll `/v2/post/publish/status/fetch/` (30 a minute allowed) until `SEND_TO_USER_INBOX`, `FAILED` (with `fail_reason`) or, for Direct Post, `PUBLISH_COMPLETE`.
   - Moderation can take hours, so a timeout leaves the item as `processing`. `status <publish_id>` checks it later.
 - **Duplicate protection.** A hash of the caption plus the video goes into `queue/posted-log.jsonl`, and a match is skipped.
 - **Dry run.** `publish --dry-run` prints the exact init body and every chunk's `Content-Range`, and sends nothing.
 - **Errors.** Every documented `error.code` maps to a clear message and exit code:
   - `access_token_invalid`: refreshes the token once, then exit 3
-  - `scope_not_authorized`: exit 3
+  - `scope_not_authorized`: exit 3, naming the scope the call needed
   - `rate_limit_exceeded` / 429: retried with backoff, then exit 4
   - `spam_risk_*` / `reached_active_user_cap`: exit 6. These come back as HTTP 200 from creator_info and 403 from init, and both are handled.
   - `unaudited_client...` / `privacy_level_option_mismatch`: exit 7
@@ -70,7 +72,7 @@ An AI model writes a TikTok caption and hashtags from a short brief. The caption
 
 ## The approval page
 
-`python -m tt_poster review --open` builds a page that shows the creator's nickname, a preview of the video, the caption, the privacy choice (no default), comment/duet/stitch switches (off until ticked), the commercial-content switch and TikTok's consent line, then builds the exact `approve` command for the person to run. The page itself never publishes anything.
+`python -m tt_poster review --open` builds a page that shows "Posting as" with the creator's TikTok display name and avatar (from user info), a preview of the video, the caption with a copy button, the checks, and the line "This sends the video to your TikTok inbox as a DRAFT. You choose privacy, comments, duet, stitch and any branded-content settings in the TikTok app when you finish and post it." It shows the `approve` and `reject` commands for the person to run. The page itself never sends anything.
 
 ## How it works
 
@@ -80,13 +82,14 @@ flowchart LR
     B --> C{Checks}
     C -->|errors| B
     C -->|pass| Q[(queue.json<br/>pending)]
-    Q --> H{Person approves:<br/>privacy, interactions,<br/>music consent}
-    H --> G{hash same? checks pass?<br/>not posted? audited or SELF_ONLY?<br/>ffprobe limits?}
-    G --> CI[creator_info]
-    CI --> I[video/init or inbox/video/init]
+    Q --> H{Person approves<br/>on the review page}
+    H --> G{hash same? checks pass?<br/>not posted? ffprobe limits?}
+    G --> UI[user/info:<br/>who it goes to]
+    UI --> I[inbox/video/init]
     I --> U[PUT chunks<br/>Content-Range]
     U --> S[status/fetch until done]
     S --> PL[(posted-log.jsonl)]
+    PL --> T[Creator finishes the draft<br/>in the TikTok app]
 ```
 
 | File | Job |
@@ -96,7 +99,7 @@ flowchart LR
 | `tt_poster/validate.py` | caption checks |
 | `tt_poster/queue.py` | approval queue, post-settings rules from the Content Sharing Guidelines, `review.html` |
 | `tt_poster/video.py` | chunk plan, content type, ffprobe limits |
-| `tt_poster/tiktok.py` | Login Kit OAuth (authorize URL, paste-back, exchange, refresh, revoke) and the Content Posting API |
+| `tt_poster/tiktok.py` | Login Kit OAuth (authorize URL, paste-back, exchange, refresh, revoke), user info and the Content Posting API |
 | `tt_poster/tokens.py` | Keychain and file stores, rotating refresh token |
 | `tt_poster/publisher.py` | the post gate, dry run, upload, polling, posted log |
 | `tt_poster/cli.py` | `auth`, `whoami`, `draft`, `review`, `list`, `approve`, `reject`, `edit`, `publish`, `status`, `revoke` |
@@ -110,19 +113,21 @@ pip install -r requirements.txt     # ffmpeg/ffprobe optional, for the video che
 cp .env.example .env
 ```
 
-TikTok side (free): create an app at https://developers.tiktok.com/apps/, add **Login Kit** (with the https redirect URI) and **Content Posting API** (Direct Post on), with the scopes `user.info.basic` and `video.upload` (drafts land in the creator's TikTok inbox). Use **Sandbox** to test right away. Step by step, with the live test, is in [ACCOUNT-NEEDS.md](ACCOUNT-NEEDS.md).
+TikTok side (free): create an app at https://developers.tiktok.com/apps/, add **Login Kit** (with the https redirect URI) and **Content Posting API** (Direct Post off), with the scopes `user.info.basic` and `video.upload` (drafts land in the creator's TikTok inbox). Use **Sandbox** to test right away. Step by step, with the live test, is in [ACCOUNT-NEEDS.md](ACCOUNT-NEEDS.md).
 
 ## How to run
 
 ```bash
 python -m tt_poster auth                              # sign in, paste back the address you land on
-python -m tt_poster whoami                            # account, privacy options, max video length
+python -m tt_poster whoami                            # who you are signed in as (TikTok display name)
 python -m tt_poster draft briefs/standing-desk.md     # AI writes the caption into the queue
-python -m tt_poster review --open
-python -m tt_poster approve 4efe4528 --by "Your Name" --privacy SELF_ONLY --agree-music-terms --allow-comment
+python -m tt_poster review --open                     # Posting as, video preview, caption
+python -m tt_poster approve 4efe4528 --by "Your Name"
 python -m tt_poster publish --dry-run
-python -m tt_poster publish                           # or approve with --mode inbox to finish in the app
+python -m tt_poster publish                           # draft arrives in your TikTok inbox; finish it in the app
 ```
+
+Direct Post (optional, needs `video.publish` on the app and `TIKTOK_DIRECT_POST=true`): `whoami --creator-info`, then `approve ID --by NAME --mode direct --privacy SELF_ONLY --agree-music-terms [--allow-comment ...]`.
 
 `scripts/make_demo_clip.sh` makes the 12-second demo clip with ffmpeg. `draft --offline` works with no API key.
 
@@ -130,18 +135,19 @@ python -m tt_poster publish                           # or approve with --mode i
 
 ```bash
 pip install -r requirements-dev.txt
-ruff check . && pytest -q      # 91 tests, no network, no keys, under a second
+ruff check . && pytest -q      # 96 tests, no network, no keys, a few seconds
 ```
 
 All TikTok HTTP is mocked with `responses`, using the request and response shapes from developers.tiktok.com. The tests cover:
 
 - **OAuth:** the authorize URL with comma-separated scopes, the paste-back state check, cancelled sign-in, a missing `video.upload`, the form-encoded token exchange and refresh, the token error shape, and revoke.
-- **creator_info:** the request and response, and spam errors arriving as HTTP 200.
+- **User info:** the GET with `fields`, the response shape, and a scope error naming the missing scope.
+- **creator_info (Direct Post):** the request and response, spam errors arriving as HTTP 200, and `scope_not_authorized` for an upload-only token.
 - **Init:** the exact direct-post and inbox init bodies (including the docs' own 50,000,123-byte example), and every documented init error code.
 - **Retries:** 429 retry and give-up, 5xx retry, a one-time token refresh.
 - **Upload:** chunked PUT headers and byte-exact bodies, plus 403/404/416/400/5xx.
 - **Status:** polling, failure and timeout.
-- **Rules and storage:** the queue rules (privacy required, music consent, branded content not private, disclosure needs a choice), the unaudited guard, the interaction flags, the creator's privacy options and duration limit, inbox mode, the duplicate guard, a video changed after approval, the rotating refresh token being saved, and the Keychain and file stores.
+- **Rules and storage:** inbox upload as the default with no creator_info call, Direct Post off unless switched on, the Direct Post queue rules (privacy required, music consent, branded content not private, disclosure needs a choice), the unaudited guard, the interaction flags, the creator's privacy options and duration limit, inbox mode, the duplicate guard, a video changed after approval, the rotating refresh token being saved, and the Keychain and file stores.
 
 CI runs lint and tests on every push with no secrets.
 
@@ -166,7 +172,8 @@ CI runs lint and tests on every push with no secrets.
 
 ## Not proven yet
 
-- Proven on a real TikTok account in the sandbox (5 Nov 2026): Login Kit sign-in, `whoami`, and an approved caption uploaded in inbox mode (arrived as a draft in the TikTok inbox). Direct post was refused by TikTok, as expected for an unaudited app (`unaudited_client_can_only_post_to_private_accounts`).
+- Proven on a real TikTok account in the sandbox: Login Kit sign-in, `whoami` from user info (1 Dec 2026), and an approved caption uploaded in inbox mode (arrived as a draft in the TikTok inbox, 5 Nov 2026).
+- 1 Dec 2026: with an upload-only token (`user.info.basic,video.upload`), the old `whoami` called Direct Post's `creator_info` and TikTok answered `scope_not_authorized` (HTTP 401), because that endpoint needs `video.publish`. Fixed: `whoami` and the review page now use `/v2/user/info/`.
 - TikTok's docs contradict themselves in places; what the live sandbox run showed:
   - the token lifetimes: the docs say 24 h / 1 year in one place and 2 h / 180 days in another; the live sign-in returned 24 h / 365 days. The tool reads `expires_in` and `refresh_expires_in` rather than assuming either.
   - the upload host (`open-upload` against `upload.us`). The tool always uses the `upload_url` it is given.
