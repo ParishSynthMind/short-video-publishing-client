@@ -8,7 +8,7 @@ An AI model writes a TikTok caption and hashtags from a short brief. The caption
 - chunked file upload
 - status polling until TikTok finishes processing
 
-**Status (1 Dec 2026):** tested live on a TikTok sandbox account (sign-in, `whoami` from user info, one approved caption uploaded to the TikTok inbox as a draft). TikTok's app review has not approved the app yet.
+**Status (23 Dec 2026):** there is now a web app on the website ([parishsynthmind.github.io/short-video-publishing-client/app/](https://parishsynthmind.github.io/short-video-publishing-client/app/)). Tested end to end on 23 Dec 2026 on that live address with a TikTok **sandbox** account: Connect with TikTok, TikTok's consent screen, back to the site, video and caption review, music-usage consent, upload, and the "Your content from Content Posting Client is ready" notice in the TikTok inbox. TikTok's app review has not approved the app yet (rejected 23 Dec for a stale demo video; resubmitted with the new one).
 
 ![The web app: the connected TikTok account, a preview of the video, the caption with its checks, the consent box and the Send to my TikTok inbox button](media/web-app.png)
 
@@ -102,8 +102,9 @@ flowchart LR
 | `tt_poster/tiktok.py` | Login Kit OAuth (authorize URL, paste-back, exchange, refresh, revoke), user info and the Content Posting API |
 | `tt_poster/tokens.py` | Keychain and file stores, rotating refresh token |
 | `tt_poster/publisher.py` | the post gate, dry run, upload, polling, posted log |
-| `tt_poster/cli.py` | `auth`, `whoami`, `draft`, `review`, `list`, `approve`, `reject`, `edit`, `publish`, `status`, `revoke` |
-| `docs/` | GitHub Pages: the OAuth callback page, privacy policy and terms that TikTok's app form asks for |
+| `tt_poster/server.py` | the web app's companion: sign-in, drafts, video preview, consent and send (127.0.0.1 only) |
+| `tt_poster/cli.py` | `serve`, `auth`, `whoami`, `draft`, `review`, `list`, `approve`, `reject`, `edit`, `publish`, `status`, `revoke` |
+| `docs/` | GitHub Pages: the website, the web app (`docs/app/`), the OAuth callback page, privacy policy and terms |
 
 ## Setup
 
@@ -118,6 +119,8 @@ TikTok side (free): create an app at https://developers.tiktok.com/apps/, add **
 ## How to run
 
 ```bash
+python -m tt_poster serve                             # then open the web app on the website
+# or the command line:
 python -m tt_poster auth                              # sign in, paste back the address you land on
 python -m tt_poster whoami                            # who you are signed in as (TikTok display name)
 python -m tt_poster draft briefs/compound-interest.md --video briefs/demo-clip.mp4     # AI writes the caption into the queue (briefs/standing-desk.md is a second example)
@@ -169,6 +172,8 @@ CI runs lint and tests on every push with no secrets.
 - **Submitted 6 Nov 2026** (Login Kit `user.info.basic` + Content Posting API `video.upload`, upload-to-inbox only).
 - **Rejected 17 Nov 2026** for two fields: the app icon did not match the website favicon, and the website was a bare landing page.
 - **Fixed 17 Nov 2026:** the website ([parishsynthmind.github.io/short-video-publishing-client](https://parishsynthmind.github.io/short-video-publishing-client/)) is now a full product site, and its favicon and header logo are generated from the exact icon on the app.
+- **Rejected 1 Dec 2026:** the website, privacy and terms addresses contained "tiktok". Fixed the same day by renaming the repo and site to `short-video-publishing-client`.
+- **Rejected 23 Dec 2026:** the demo video still showed the old address and name, skipped TikTok's consent screen and showed a terminal instead of a web UI. Fixed 23 Dec: the web app above, and a new end-to-end demo recorded in the sandbox on the submitted address.
 
 ## Not proven yet
 
