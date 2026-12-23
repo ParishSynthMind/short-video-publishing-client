@@ -10,7 +10,7 @@ An AI model writes a TikTok caption and hashtags from a short brief. The caption
 
 **Status (1 Dec 2026):** tested live on a TikTok sandbox account (sign-in, `whoami` from user info, one approved caption uploaded to the TikTok inbox as a draft). TikTok's app review has not approved the app yet.
 
-![The approval page: the TikTok account it goes to, a preview of the video, the caption, and the note that it arrives as a draft](media/review-queue.png)
+![The web app: the connected TikTok account, a preview of the video, the caption with its checks, the consent box and the Send to my TikTok inbox button](media/web-app.png)
 
 *The approval page on 1 Dec 2026, signed in to a sandbox account.*
 
