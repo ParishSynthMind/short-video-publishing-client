@@ -8,11 +8,11 @@ An AI model writes a TikTok caption and hashtags from a short brief. The caption
 - chunked file upload
 - status polling until TikTok finishes processing
 
-**Status (23 Dec 2026):** there is now a web app on the website ([parishsynthmind.github.io/short-video-publishing-client/app/](https://parishsynthmind.github.io/short-video-publishing-client/app/)). Tested end to end on 23 Dec 2026 on that live address with a TikTok **sandbox** account: Connect with TikTok, TikTok's consent screen, back to the site, video and caption review, music-usage consent, upload, and the "Your content from Content Posting Client is ready" notice in the TikTok inbox. TikTok's app review has not approved the app yet (rejected 23 Dec for a stale demo video; resubmitted with the new one).
+**Status (23 Dec 2026):** there is now a web app on the website ([parishsynthmind.github.io/short-video-publishing-client/app/](https://parishsynthmind.github.io/short-video-publishing-client/app/)). Tested end to end on 23 Dec 2026 on that live address with a TikTok **sandbox** account: Connect with TikTok, TikTok's consent screen, back to the site, video and caption review, music-usage consent, upload, and the "Your content from Content Posting Client is ready" notice in the TikTok inbox. TikTok's app review has not approved the app yet (rejected 23 Dec for a stale demo video; the new demo is uploaded and the app goes back for review).
 
 ![The web app: the connected TikTok account, a preview of the video, the caption with its checks, the consent box and the Send to my TikTok inbox button](media/web-app.png)
 
-*The approval page on 1 Dec 2026, signed in to a sandbox account.*
+*The web app on 23 Dec 2026, connected to a sandbox account.*
 
 ## TikTok's rules, and how this tool keeps to them
 
@@ -70,7 +70,18 @@ An AI model writes a TikTok caption and hashtags from a short brief. The caption
   - Never printed or logged. Keychain writes go through stdin. `revoke` removes the app's access.
 - **No private data in logs.** The posted log keeps id, hash, publish_id, status, privacy, mode and approver. It has no caption text and no tokens.
 
-## The approval page
+## The web app
+
+Open [the web app](https://parishsynthmind.github.io/short-video-publishing-client/app/) with the companion running (`python -m tt_poster serve`). The website is static, so the parts that need the app's client secret and the creator's tokens run in the companion on the creator's own computer; it listens on `127.0.0.1:8787` only and answers only pages from the website's origin (checked on every request, not just by CORS). Chrome asks once whether the site may talk to apps on this device.
+
+1. **Connect with TikTok.** The page asks the companion for TikTok's authorize address (a fresh `state` each time) and goes there. TikTok shows its own consent screen with the two permissions.
+2. **Back on the site.** TikTok returns to `/callback/`, which hands the one-time code to the companion. The companion checks `state`, refuses if `video.upload` was unticked, swaps the code for tokens and keeps them. The page shows the creator's display name and avatar.
+3. **Review.** A preview of the video, the AI caption (editable; an edit is checked again), the checks, and what happens next.
+4. **Consent and send.** The Send button stays off until the creator ticks "I agree to TikTok's Music Usage Confirmation". Send approves the draft (pinned to the caption and video hash) and uploads it to the TikTok inbox; the page shows the status until `SEND_TO_USER_INBOX`.
+
+Without the companion, the callback page still shows the address to paste into `python -m tt_poster auth`, so the command line works as before.
+
+## The approval page (command line)
 
 `python -m tt_poster review --open` builds a page that shows "Posting as" with the creator's TikTok display name and avatar (from user info), a preview of the video, the caption with a copy button, the checks, and the line "This sends the video to your TikTok inbox as a DRAFT. You choose privacy, comments, duet, stitch and any branded-content settings in the TikTok app when you finish and post it." It shows the `approve` and `reject` commands for the person to run. The page itself never sends anything.
 
