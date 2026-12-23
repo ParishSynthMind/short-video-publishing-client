@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="../favicon.ico" sizes="any"><link rel="icon" type="image/png" sizes="16x16" href="../favicon-16.png"><link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png"><link rel="icon" type="image/png" sizes="192x192" href="../favicon-192.png"><link rel="apple-touch-icon" sizes="180x180" href="../apple-touch-icon.png">
+<meta name="referrer" content="no-referrer">
+<title>Content Posting Client: web app</title>
+<style>
+:root{--navy:#0d1b3d;--navy2:#13285a;--gold:#e0a830;--gold2:#f6d27a;--ink:#161823;--muted:#4a4f5c;--line:#e3e3e4;--ok:#1a7f37;--bad:#c62828}
+*{box-sizing:border-box}
+body{font-family:-apple-system,Segoe UI,Roboto,sans-serif;margin:0;line-height:1.55;color:var(--ink);background:#f3f5f9}
+a{color:var(--navy2)}
+.wrap{max-width:900px;margin:0 auto;padding:0 22px}
+header{background:var(--navy);color:#fff}
+header .wrap{display:flex;justify-content:space-between;align-items:center;padding:14px 22px;flex-wrap:wrap;gap:10px}
+.brand{display:flex;align-items:center;gap:12px;color:#fff;text-decoration:none;font-weight:700;font-size:1.1rem}
+.brand img{width:44px;height:44px;border-radius:10px}
+header nav a{color:#fff;margin-left:20px;text-decoration:none;font-size:.97rem}
+main{padding:28px 0 40px}
+h1{font-size:1.7rem;color:var(--navy);margin:0 0 4px}
+.sub{color:var(--muted);margin:0 0 22px}
+.steps{display:flex;gap:8px;margin:0 0 22px;flex-wrap:wrap}
+.steps span{flex:1 1 150px;background:#fff;border:1px solid var(--line);border-radius:999px;padding:7px 14px;font-size:.92rem;color:var(--muted);text-align:center}
+.steps span.on{background:var(--navy);color:#fff;border-color:var(--navy)}
+.steps span.done{border-color:var(--ok);color:var(--ok)}
+.panel{background:#fff;border:1px solid var(--line);border-radius:14px;padding:22px 24px;margin:0 0 18px;box-shadow:0 1px 3px rgba(0,0,0,.06)}
+.panel h2{margin:0 0 10px;font-size:1.25rem;color:var(--navy)}
+.btn{display:inline-flex;align-items:center;gap:10px;padding:12px 22px;border-radius:10px;border:0;font-weight:700;font-size:1rem;cursor:pointer}
+.btn.dark{background:#161823;color:#fff}
+.btn.gold{background:var(--gold);color:var(--navy)}
+.btn.plain{background:#fff;border:1px solid var(--line);color:var(--navy);font-weight:600;padding:8px 14px;font-size:.92rem}
+.btn[disabled]{opacity:.45;cursor:not-allowed}
+.who{display:flex;align-items:center;gap:12px;font-size:1.05rem}
+.who img{width:48px;height:48px;border-radius:50%;border:2px solid var(--gold)}
+.scopes{margin:12px 0 0;padding-left:20px;color:var(--muted)}
+.review{display:grid;grid-template-columns:270px 1fr;gap:24px}
+@media(max-width:720px){.review{grid-template-columns:1fr}}
+video{width:270px;max-width:100%;border-radius:12px;background:#000}
+label.f{display:block;font-weight:600;margin:0 0 6px;color:var(--navy)}
+textarea{width:100%;min-height:120px;font:inherit;padding:10px 12px;border:1px solid #c9cfdc;border-radius:10px}
+.tags{color:var(--navy2);margin:6px 0 0}
+.count{color:var(--muted);font-size:.88rem}
+ul.checks{padding-left:18px;margin:10px 0;font-size:.93rem}
+li.ok{color:var(--ok)} li.error{color:var(--bad)} li.warning{color:#b26a00}
+.note{background:#eef6ff;border-left:4px solid #25a3b8;padding:10px 14px;border-radius:6px;font-size:.95rem;margin:14px 0}
+.consent{display:flex;gap:10px;align-items:flex-start;background:#fff8e6;border:1px solid #f0d28a;border-radius:10px;padding:12px 14px;margin:14px 0}
+.consent input{width:20px;height:20px;margin-top:2px}
+.log{background:#0f1525;color:#d7e0f5;border-radius:10px;padding:12px 14px;font:13px/1.6 ui-monospace,Menlo,monospace;white-space:pre-wrap;min-height:60px}
+.done{color:var(--ok);font-weight:700}
+.err{color:var(--bad);font-weight:600}
+.drafts{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 14px}
+.drafts button{border:1px solid var(--line);background:#fff;border-radius:8px;padding:6px 12px;cursor:pointer}
+.drafts button.sel{border-color:var(--navy);background:#e9eefb}
+.hide{display:none}
+footer{background:var(--navy);color:#c9d2e8;padding:22px 0;font-size:.92rem}
+footer a{color:#fff;margin-right:16px}
+</style></head>
+<body>
+<header><div class="wrap">
+<a class="brand" href="../"><img src="../app-icon.png" alt="Content Posting Client logo">Content Posting Client</a>
+<nav><a href="../">Home</a><a href="./">Web app</a><a href="../privacy.html">Privacy Policy</a><a href="../terms.html">Terms of Service</a></nav>
+</div></header>
+
+<main><div class="wrap">
+<h1>Send a video to your TikTok inbox</h1>
+<p class="sub">Connect your account, review the video and caption, agree, and send. It arrives in TikTok as a draft; you choose the post settings and post it in the TikTok app.</p>
+<div class="steps"><span id="s1">1. Connect TikTok</span><span id="s2">2. Review the video</span><span id="s3">3. Agree and send</span><span id="s4">4. Draft in your inbox</span></div>
+
+<div class="panel hide" id="nocomp">
+<h2>Start the companion</h2>
+<p>The web app keeps your TikTok keys on your own computer. Start the companion once, then reload this page:</p>
+<p><code>python -m tt_poster serve</code></p>
+<p class="count">It listens on 127.0.0.1 only and accepts requests from this website only.</p>
+</div>
+
+<div class="panel hide" id="connect">
+<h2>Connect your TikTok account</h2>
+<p>You will sign in on TikTok's own page and choose whether to allow this app. It asks for two permissions only:</p>
+<ul class="scopes"><li><b>user.info.basic</b>: your display name and profile picture, so you can see which account a video goes to</li>
+<li><b>video.upload</b>: upload a video to your TikTok inbox as a draft, for you to finish and post in TikTok</li></ul>
+<p style="margin-top:18px"><button class="btn dark" id="btnConnect">Connect with TikTok</button></p>
+<p class="err" id="connectErr"></p>
+</div>
+
+<div class="panel hide" id="account">
+<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+<div class="who"><img id="avatar" alt=""><div><div class="count">Connected TikTok account</div><b id="name"></b></div></div>
+<button class="btn plain" id="btnOut">Disconnect</button></div>
+</div>
+
+<div class="panel hide" id="reviewPanel">
+<h2>Review before sending</h2>
+<div class="drafts" id="draftList"></div>
+<div class="review">
+<div><video id="preview" controls muted playsinline preload="metadata"></video><div class="count" id="vname"></div></div>
+<div>
+<label class="f" for="caption">Caption (AI draft, edit if you like)</label>
+<textarea id="caption"></textarea>
+<div class="tags" id="tags"></div>
+<div class="count" id="count"></div>
+<ul class="checks" id="checks"></ul>
+<div class="note">This sends the video to <b id="toName">your</b> TikTok inbox as a <b>draft</b>. Nothing is posted publicly. In TikTok you add the caption, choose who can see it, whether comments, duets and stitches are allowed, and any branded-content disclosure, then post it yourself.</div>
+<div class="consent"><input type="checkbox" id="agree"><label for="agree">By sending, I agree to TikTok's <a href="https://www.tiktok.com/legal/page/global/music-usage-confirmation/en" target="_blank" rel="noopener">Music Usage Confirmation</a>, and I confirm I have reviewed this video and caption.</label></div>
+<button class="btn gold" id="btnSend" disabled>Send to my TikTok inbox</button> <button class="btn plain" id="btnCopy">Copy caption</button>
+<p class="err" id="sendErr"></p>
+</div></div>
+</div>
+
+<div class="panel hide" id="progress">
+<h2 id="progTitle">Uploading to TikTok</h2>
+<div class="log" id="log"></div>
+<p id="finish" class="hide">Open the TikTok app and tap the notification <b>"Your video is ready"</b> in your inbox to finish the post: paste the caption, choose the settings and post it.</p>
+</div>
+</div></main>
+
+<footer><div class="wrap"><a href="../">Home</a><a href="../privacy.html">Privacy Policy</a><a href="../terms.html">Terms of Service</a><span>Content Posting Client</span></div></footer>
+
+<script>
+var API = 'http://127.0.0.1:8787';
+var drafts = [], current = null;
+function $(id){ return document.getElementById(id); }
+function show(id, on){ $(id).classList.toggle('hide', !on); }
+function step(n){ for (var i = 1; i <= 4; i++){ $('s'+i).className = i < n ? 'done' : (i === n ? 'on' : ''); } }
+function call(path, body){
+  var opt = body === undefined ? {} : {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)};
+  return fetch(API + path, opt).then(function(r){ return r.json().then(function(j){ if(!r.ok) throw new Error(j.error || ('HTTP ' + r.status)); return j; }); });
+}
+function render(){
+  var d = current; if (!d) return;
+  $('preview').src = API + '/api/video/' + d.id;
+  $('vname').textContent = d.video_name;
+  $('caption').value = d.text;
+  $('tags').textContent = d.hashtags.map(function(h){ return '#' + h; }).join(' ');
+  $('count').textContent = d.caption.length + ' characters with hashtags';
+  $('checks').innerHTML = (d.checks.length ? d.checks : [{severity:'ok', message:'All checks passed.'}]).map(function(c){
+    var li = document.createElement('li'); li.className = c.severity; li.textContent = (c.severity === 'ok' ? '' : c.severity.toUpperCase() + ': ') + c.message; return li.outerHTML; }).join('');
+  $('agree').checked = false; $('btnSend').disabled = true; $('sendErr').textContent = '';
+  Array.prototype.forEach.call($('draftList').children, function(b){ b.classList.toggle('sel', b.dataset.id === d.id); });
+}
+function loadDrafts(){
+  return call('/api/drafts').then(function(j){
+    drafts = j.drafts.filter(function(d){ return d.status === 'pending'; });
+    $('draftList').innerHTML = '';
+    drafts.forEach(function(d){
+      var b = document.createElement('button'); b.dataset.id = d.id; b.textContent = d.video_name + ' (' + d.id + ')';
+      b.onclick = function(){ current = d; render(); }; $('draftList').appendChild(b); });
+    if (!drafts.length){ $('reviewPanel').querySelector('.review').innerHTML = '<p>No drafts waiting. Draft a caption with <code>python -m tt_poster draft &lt;brief&gt;</code>.</p>'; return; }
+    current = drafts[0]; render();
+  });
+}
+function boot(){
+  fetch(API + '/health').then(function(r){ return r.json(); }).catch(function(){ return null; }).then(function(h){
+    if (!h){ show('nocomp', true); step(1); return; }
+    call('/api/status').then(function(s){
+      if (!s.signed_in){ show('connect', true); step(1); return; }
+      $('name').textContent = s.account.display_name; $('toName').textContent = s.account.display_name + "'s";
+      if (s.account.avatar_url) $('avatar').src = s.account.avatar_url; else $('avatar').remove();
+      show('account', true); show('reviewPanel', true); step(2); loadDrafts();
+    }).catch(function(e){ show('connect', true); $('connectErr').textContent = e.message; });
+  });
+}
+$('btnConnect').onclick = function(){
+  $('btnConnect').disabled = true;
+  call('/api/auth/start', {}).then(function(j){ location.href = j.url; })
+    .catch(function(e){ $('connectErr').textContent = e.message; $('btnConnect').disabled = false; });
+};
+$('btnOut').onclick = function(){ call('/api/signout', {}).then(function(){ location.reload(); }); };
+$('agree').onchange = function(){ $('btnSend').disabled = !$('agree').checked; if ($('agree').checked) step(3); };
+$('btnCopy').onclick = function(){
+  var text = $('caption').value.trim() + ' ' + $('tags').textContent;
+  navigator.clipboard.writeText(text.trim()).then(function(){ $('btnCopy').textContent = 'Copied'; });
+};
+$('btnSend').onclick = function(){
+  $('btnSend').disabled = true; $('sendErr').textContent = '';
+  call('/api/send', {id: current.id, text: $('caption').value, music_consent: $('agree').checked}).then(function(){
+    show('progress', true); step(4);
+    $('progress').scrollIntoView({behavior:'smooth'});
+    var t = setInterval(function(){
+      call('/api/job/' + current.id).then(function(j){
+        $('log').textContent = j.lines.join('\n');
+        if (j.done){
+          clearInterval(t);
+          if (j.result === 'sent_to_inbox'){ $('progTitle').textContent = 'Sent to your TikTok inbox as a draft'; $('progTitle').className = 'done'; show('finish', true); step(5); }
+          else { $('progTitle').textContent = 'Not sent: ' + (j.detail || j.result); $('progTitle').className = 'err'; }
+        }
+      });
+    }, 1500);
+  }).catch(function(e){ $('sendErr').textContent = e.message; $('btnSend').disabled = false; });
+};
+boot();
+</script>
+</body></html>

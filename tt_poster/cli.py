@@ -1,4 +1,5 @@
-"""Command line: auth, whoami, draft, review, list, approve, reject, edit, publish, status, revoke."""
+"""Command line: serve (the web app companion), auth, whoami, draft, review, list, approve, reject, edit,
+publish, status, revoke."""
 from __future__ import annotations
 
 import argparse
@@ -230,10 +231,20 @@ def cmd_revoke(args) -> int:
     return 0
 
 
+def cmd_serve(args) -> int:
+    from .server import App, serve
+    serve(App(_queue_dir(), _redirect(), args.store), port=args.port)
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="tt_poster", description=__doc__)
     p.add_argument("--store", default="", help="keychain (default) or file")
     sub = p.add_subparsers(dest="cmd", required=True)
+
+    sv = sub.add_parser("serve", help="run the companion for the web app on the website (127.0.0.1 only)")
+    sv.add_argument("--port", type=int, default=8787)
+    sv.set_defaults(func=cmd_serve)
 
     a = sub.add_parser("auth", help="sign in with TikTok (Login Kit) and save the tokens")
     a.add_argument("--no-browser", action="store_true")

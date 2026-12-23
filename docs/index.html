@@ -52,7 +52,7 @@ footer .brand img{width:32px;height:32px;border-radius:8px}
 
 <header><div class="wrap">
 <a class="brand" href="./"><img src="app-icon.png" alt="Content Posting Client logo">Content Posting Client</a>
-<nav><a href="#how">How it works</a><a href="#faq">FAQ</a><a href="#contact">Contact</a><a href="privacy.html">Privacy Policy</a><a href="terms.html">Terms of Service</a></nav>
+<nav><a href="app/">Web app</a><a href="#how">How it works</a><a href="#faq">FAQ</a><a href="#contact">Contact</a><a href="privacy.html">Privacy Policy</a><a href="terms.html">Terms of Service</a></nav>
 </div></header>
 
 <div class="hero"><div class="wrap">
@@ -61,7 +61,7 @@ footer .brand img{width:32px;height:32px;border-radius:8px}
 <p>Content Posting Client turns a short brief into a ready-to-post TikTok caption, holds it for your approval,
 and then uploads your video to your TikTok inbox as a draft, using TikTok's official Login Kit and Content
 Posting API. Nothing leaves your computer until you say so.</p>
-<a class="btn gold" href="#how">See how it works</a><a class="btn ghost" href="https://github.com/ParishSynthMind/short-video-publishing-client">Get the source code</a>
+<a class="btn gold" href="app/">Open the web app</a><a class="btn ghost" href="#how">See how it works</a><a class="btn ghost" href="https://github.com/ParishSynthMind/short-video-publishing-client">Get the source code</a>
 </div>
 <div class="logo"><img src="app-icon.png" alt="Content Posting Client app icon"></div>
 </div></div>
@@ -81,11 +81,11 @@ Posting API. Nothing leaves your computer until you say so.</p>
 <section id="how"><div class="wrap">
 <h2>How it works</h2>
 <ol class="steps">
-<li><b>Sign in with TikTok.</b> The app opens TikTok's sign-in page. You log in there (the app never sees your
+<li><b>Connect with TikTok.</b> In the <a href="app/">web app</a>, press Connect with TikTok. You go to TikTok's own sign-in page. You log in there (the app never sees your
 password), review the two permissions it asks for and choose whether to allow them.</li>
 <li><b>Write a brief.</b> Topic, audience, tone and the facts the caption may use, plus the video file you want to share.</li>
 <li><b>AI drafts the caption.</b> The draft is checked automatically and goes into the approval queue.</li>
-<li><b>Review and approve.</b> The approval screen shows the TikTok account it will go to (your TikTok name and picture), a preview of the video and the caption. You edit the caption if you like and approve or reject it.</li>
+<li><b>Review, agree and send.</b> The web app shows the TikTok account it will go to (your TikTok name and picture), a preview of the video and the caption. You edit the caption if you like, tick the box to agree to TikTok's Music Usage Confirmation, and press Send to my TikTok inbox.</li>
 <li><b>Upload to your TikTok inbox.</b> The approved video is uploaded as a draft. The app shows its progress until
 TikTok confirms it has arrived. You open TikTok, add the caption, choose who can view it, comments, duet, stitch and
 any branded-content settings, and post it yourself.</li>
@@ -131,7 +131,7 @@ never likes, follows, comments or messages on your behalf.</p>
 <details><summary>Does it post anything without asking me?</summary><p>No. Every caption waits in the approval queue, and even after you approve it the video arrives in your TikTok inbox as a draft that you post yourself.</p></details>
 <details><summary>Does the app see my TikTok password?</summary><p>No. You sign in on TikTok's own page. The app only receives a sign-in token, which stays on your computer.</p></details>
 <details><summary>Which TikTok permissions does it ask for?</summary><p>Two: <code>user.info.basic</code> (your basic profile, used to show your TikTok name) and <code>video.upload</code> (to send your approved video to your inbox as a draft).</p></details>
-<details><summary>How do I disconnect it?</summary><p>Run <code>python -m tt_poster revoke</code>, or in the TikTok app go to Settings and privacy, Security, Manage app permissions, and remove Content Posting Client. Then delete the local files.</p></details>
+<details><summary>How do I disconnect it?</summary><p>Press Disconnect in the web app, or in the TikTok app go to Settings and privacy, Security, Manage app permissions, and remove Content Posting Client. Then delete the local files.</p></details>
 <details><summary>Do I have to use the AI captions?</summary><p>No. You can write or paste your own caption and still use the approval queue and the upload.</p></details>
 <details><summary>What does it cost?</summary><p>The app is free and open source. If you use AI drafting you need your own API key for the AI service you choose, billed by that provider.</p></details>
 </div></section>
