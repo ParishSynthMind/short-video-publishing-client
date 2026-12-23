@@ -170,7 +170,7 @@ class App:
                                  + "; ".join(f.message for f in report.errors))
         queue.approve(item_id, acct.get("display_name") or "creator",
                       {"mode": "inbox", "music_consent": True})
-        job = {"id": item_id, "lines": [f"Sending to {acct.get('display_name') or 'your'} TikTok inbox as a draft"],
+        job = {"id": item_id, "lines": [f"Approved by {acct.get('display_name') or 'the creator'}; uploading"],
                "done": False, "result": None, "detail": ""}
         with self.lock:
             self.jobs[item_id] = job
