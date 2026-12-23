@@ -8,7 +8,7 @@ An AI model writes a TikTok caption and hashtags from a short brief. The caption
 - chunked file upload
 - status polling until TikTok finishes processing
 
-**Status (23 Dec 2026):** there is now a web app on the website ([parishsynthmind.github.io/short-video-publishing-client/app/](https://parishsynthmind.github.io/short-video-publishing-client/app/)). Tested end to end on 23 Dec 2026 on that live address with a TikTok **sandbox** account: Connect with TikTok, TikTok's consent screen, back to the site, video and caption review, music-usage consent, upload, and the "Your content from Content Posting Client is ready" notice in the TikTok inbox. TikTok's app review has not approved the app yet (rejected 23 Dec for a stale demo video; the new demo is uploaded and the app goes back for review).
+**Status (23 Dec 2026):** there is now a web app on the website ([parishsynthmind.github.io/short-video-publishing-client/app/](https://parishsynthmind.github.io/short-video-publishing-client/app/)). Tested end to end on 23 Dec 2026 on that live address with a TikTok **sandbox** account: Connect with TikTok, TikTok's consent screen, back to the site, video and caption review, music-usage consent, upload, and the "Your content from Content Posting Client is ready" notice in the TikTok inbox. TikTok's app review has not approved the app yet (rejected 23 Dec for a stale demo video; resubmitted 23 Dec with the new web app and demo, now in review).
 
 ![The web app: the connected TikTok account, a preview of the video, the caption with its checks, the consent box and the Send to my TikTok inbox button](media/web-app.png)
 
@@ -184,7 +184,7 @@ CI runs lint and tests on every push with no secrets.
 - **Rejected 17 Nov 2026** for two fields: the app icon did not match the website favicon, and the website was a bare landing page.
 - **Fixed 17 Nov 2026:** the website ([parishsynthmind.github.io/short-video-publishing-client](https://parishsynthmind.github.io/short-video-publishing-client/)) is now a full product site, and its favicon and header logo are generated from the exact icon on the app.
 - **Rejected 1 Dec 2026:** the website, privacy and terms addresses contained "tiktok". Fixed the same day by renaming the repo and site to `short-video-publishing-client`.
-- **Rejected 23 Dec 2026:** the demo video still showed the old address and name, skipped TikTok's consent screen and showed a terminal instead of a web UI. Fixed 23 Dec: the web app above, and a new end-to-end demo recorded in the sandbox on the submitted address.
+- **Rejected 23 Dec 2026:** the demo video still showed the old address and name, skipped TikTok's consent screen and showed a terminal instead of a web UI. Fixed 23 Dec: the web app above, and a new end-to-end demo recorded in the sandbox on the submitted address. Resubmitted 23 Dec 2026; in review.
 
 ## Not proven yet
 
