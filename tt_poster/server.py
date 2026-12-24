@@ -103,7 +103,7 @@ class App:
                 shown = json.loads((self.dir(name) / "account.json").read_text(encoding="utf-8"))
             except (OSError, ValueError):
                 shown = {}
-            rows.append({"profile": name, "connected": info["connected"],
+            rows.append({"profile": name, "mode": info["mode"], "connected": info["connected"],
                          "display_name": shown.get("display_name", ""),
                          "refresh_days_left": round(info["refresh_days_left"])})
         return {"accounts": rows}

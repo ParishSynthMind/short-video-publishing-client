@@ -8,7 +8,7 @@ An AI model writes a TikTok caption and hashtags from a short brief. The caption
 - chunked file upload
 - status polling until TikTok finishes processing
 
-**Status (24 Dec 2026):** multi-account support added: named account profiles (`mooncub`, `plainspoken`, `caserecord`, `builds`), each with its own tokens, queue and sign-in, chosen on the web app page or with `--account`. Tested against the mock API only; connecting the four real accounts is pending each account owner's own TikTok consent screen. See [Accounts](#accounts).
+**Status (24 Dec 2026):** the app is live in Production (approved 23 Dec 2026) and the four named accounts connect with the production client key; only the `default` profile keeps the sandbox key. Multi-account support added: named account profiles (`mooncub`, `plainspoken`, `caserecord`, `builds`), each with its own tokens, queue and sign-in, chosen on the web app page or with `--account`. Tested against the mock API only; connecting the four real accounts is pending each account owner's own TikTok consent screen. See [Accounts](#accounts).
 
 **Earlier status (23 Dec 2026):** there is now a web app on the website ([parishsynthmind.github.io/short-video-publishing-client/app/](https://parishsynthmind.github.io/short-video-publishing-client/app/)). Tested end to end on 23 Dec 2026 on that live address with a TikTok **sandbox** account: Connect with TikTok, TikTok's consent screen, back to the site, video and caption review, music-usage consent, upload, and the "Your content from Content Posting Client is ready" notice in the TikTok inbox. TikTok approved the app (Production, Live) on 23 Dec 2026 after a rejection that day for a stale demo video.
 
@@ -101,7 +101,15 @@ python -m tt_poster draft briefs/x.md --video clip.mp4 --account builds
 
 Each account owner signs in on TikTok's own consent screen; nothing here can connect an account without that.
 
-## The approval page (command line)
+### Sandbox vs Production keys
+
+TikTok issues two sets of app keys. Sandbox keys only work for the sandbox target users you list in the portal; a real account signing in with them gets `non_sandbox_target`. So the profile decides the keys:
+
+- `mooncub`, `plainspoken`, `caserecord`, `builds` use **production**: Keychain `tiktok-prod-client-key` / `tiktok-prod-client-secret` (file store: `TIKTOK_PROD_CLIENT_KEY` / `TIKTOK_PROD_CLIENT_SECRET`).
+- `default` keeps the **sandbox** keys (`tiktok-client-key` / `tiktok-client-secret`).
+- `TT_APP_MODE=sandbox|production` overrides every profile. A token is refreshed with the same keys as the profile that holds it.
+- `accounts` (command line and `/api/accounts`) shows each profile's app mode.
+
 
 `python -m tt_poster review --open` builds a page that shows "Posting as" with the creator's TikTok display name and avatar (from user info), a preview of the video, the caption with a copy button, the checks, and the line "This sends the video to your TikTok inbox as a DRAFT. You choose privacy, comments, duet, stitch and any branded-content settings in the TikTok app when you finish and post it." It shows the `approve` and `reject` commands for the person to run. The page itself never sends anything.
 
@@ -229,6 +237,7 @@ MIT
 
 ## Troubleshooting (accounts)
 
+- **TikTok says "Something went wrong ... non_sandbox_target"**: the sign-in address carried the sandbox client key, which only accepts sandbox target users. Real accounts must use the production key (see Sandbox vs Production keys above); check `accounts` shows `production` for the profile and that the two `tiktok-prod-client-*` items exist, then restart `serve`.
 - **`unknown account`**: the name must be one of `default`, `mooncub`, `plainspoken`, `caserecord`, `builds`.
 - **"refresh token has expired or was never saved ... run `auth --account NAME`"**: that account has no sign-in yet (or it lapsed). Connect it again; the other accounts are untouched.
 - **The page says "Not connected yet"**: pick the account, press Connect, and sign in on TikTok's page **as that account**. If the browser is signed in to a different TikTok account, TikTok's page offers to switch; check the name before pressing Authorize.

@@ -24,6 +24,20 @@ KEYS = ("client_key", "client_secret", "access_token", "refresh_token", "expires
         "refresh_expires_at", "open_id")
 WRITABLE = KEYS[2:]
 ENV_NAMES = {k: f"TIKTOK_{k.upper()}" for k in KEYS}
+MODES = ("sandbox", "production")
+
+
+def app_mode(profile: str = "default", environ=None) -> str:
+    """Which TikTok app keys a profile signs in with. TikTok refuses real accounts on the sandbox
+    keys ("non_sandbox_target"), so the four named accounts use the PRODUCTION keys and 'default'
+    stays on the sandbox keys. TT_APP_MODE=sandbox|production overrides every profile."""
+    env = os.environ if environ is None else environ
+    forced = (env.get("TT_APP_MODE") or "").strip().lower()
+    if forced:
+        if forced not in MODES:
+            raise TokenStoreError("TT_APP_MODE must be sandbox or production")
+        return forced
+    return "sandbox" if check_profile(profile) == "default" else "production"
 SAFE_VALUE = re.compile(r"^[A-Za-z0-9._\-~+/=:!*]+$")
 
 
@@ -59,7 +73,8 @@ def profile_prefix(profile: str, prefix: str = "tiktok-") -> str:
 
 class KeychainTokenStore:
     """Each profile keeps its own tokens (tiktok-mooncub-access-token, ...); client_key and
-    client_secret are the app's and stay on the shared tiktok-client-key / tiktok-client-secret."""
+    client_secret are the app's: tiktok-client-key / -secret in sandbox mode, and
+    tiktok-prod-client-key / -secret in production mode (see app_mode)."""
 
     def __init__(self, account: str = "neo", prefix: str = "tiktok-", runner=subprocess.run,
                  profile: str = "default"):
@@ -68,9 +83,12 @@ class KeychainTokenStore:
         self.prefix = prefix
         self.token_prefix = profile_prefix(self.profile, prefix)
         self.run = runner
+        self.mode = app_mode(self.profile)
 
     def item(self, key: str) -> str:
-        return (self.prefix if key in SHARED else self.token_prefix) + key.replace("_", "-")
+        if key in SHARED:
+            return self.prefix + ("prod-" if self.mode == "production" else "") + key.replace("_", "-")
+        return self.token_prefix + key.replace("_", "-")
 
     def get(self, key: str) -> str:
         proc = self.run(["security", "find-generic-password", "-a", self.account, "-s", self.item(key), "-w"],
@@ -99,6 +117,7 @@ class FileTokenStore:
         path = Path(path)
         self.path = path if self.profile == "default" else path.with_name(f"{path.stem}.{self.profile}{path.suffix}")
         self.environ = os.environ if environ is None else environ
+        self.mode = app_mode(self.profile, self.environ)
 
     def _file(self) -> dict:
         if self.path.exists():
@@ -106,9 +125,12 @@ class FileTokenStore:
         return {}
 
     def get(self, key: str) -> str:
-        value = self._file().get(key) or self.environ.get(ENV_NAMES[key], "")
+        env_name = ENV_NAMES[key]
+        if key in SHARED and self.mode == "production":
+            env_name = env_name.replace("TIKTOK_", "TIKTOK_PROD_", 1)
+        value = self._file().get(key) or self.environ.get(env_name, "")
         if not value:
-            raise TokenStoreError(f"{ENV_NAMES[key]} is not set and {self.path} has no {key}")
+            raise TokenStoreError(f"{env_name} is not set and {self.path} has no {key}")
         return value
 
     def save(self, **values: str) -> None:
@@ -151,5 +173,6 @@ def make_store(kind: str = "", profile: str = "default") -> TokenStore:
 def describe_profile(store: TokenStore, now: Optional[float] = None) -> dict:
     """Connected or not, and when the sign-in lapses. Never returns a token value."""
     left = seconds_left(store, "refresh_expires_at", now)
-    return {"connected": left > 0, "access_seconds_left": max(seconds_left(store, now=now), 0),
+    return {"mode": getattr(store, "mode", "sandbox"), "connected": left > 0,
+            "access_seconds_left": max(seconds_left(store, now=now), 0),
             "refresh_days_left": max(left, 0) / 86400}

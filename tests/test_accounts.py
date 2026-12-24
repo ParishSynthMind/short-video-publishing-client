@@ -14,6 +14,12 @@ from .conftest import API, USER, ok
 from .test_video_tokens import TOKEN_RESPONSE, FakeSecurity
 
 
+@pytest.fixture(autouse=True)
+def _prod_app_keys(monkeypatch):
+    monkeypatch.setenv("TIKTOK_PROD_CLIENT_KEY", "ck")
+    monkeypatch.setenv("TIKTOK_PROD_CLIENT_SECRET", "cs")
+
+
 def test_default_profile_keeps_the_original_keychain_names():
     sec = FakeSecurity()
     store = KeychainTokenStore(runner=sec)
@@ -23,7 +29,7 @@ def test_default_profile_keeps_the_original_keychain_names():
 
 def test_each_profile_has_its_own_keychain_items_and_shares_the_app_keys():
     sec = FakeSecurity()
-    sec.items["tiktok-client-key"], sec.items["tiktok-client-secret"] = "ck", "cs"
+    sec.items["tiktok-prod-client-key"], sec.items["tiktok-prod-client-secret"] = "ck", "cs"
     stores = {n: KeychainTokenStore(runner=sec, profile=n) for n in ("mooncub", "plainspoken", "caserecord", "builds")}
     for i, (name, store) in enumerate(stores.items()):
         save_token_response(store, dict(TOKEN_RESPONSE, access_token=f"act.{name}", refresh_token=f"rft.{name}",
@@ -45,7 +51,7 @@ def test_unknown_profile_is_refused():
 
 def test_file_store_one_file_per_profile(tmp_path):
     path = tmp_path / "tok.json"
-    env = {"TIKTOK_CLIENT_KEY": "ck"}
+    env = {"TIKTOK_PROD_CLIENT_KEY": "ck"}
     a, b = (FileTokenStore(path, environ=env, profile=p) for p in ("mooncub", "builds"))
     save_token_response(a, dict(TOKEN_RESPONSE, refresh_token="rft.a"))
     save_token_response(b, dict(TOKEN_RESPONSE, refresh_token="rft.b"))
@@ -173,3 +179,34 @@ def test_unknown_account_is_refused_by_the_companion(app):
         app.auth_start("evil")
     with pytest.raises(TokenStoreError):
         app.status("../x")
+
+
+def test_default_profile_uses_sandbox_keys_and_named_profiles_use_production(monkeypatch):
+    monkeypatch.delenv("TT_APP_MODE", raising=False)
+    sec = FakeSecurity()
+    sec.items.update({"tiktok-client-key": "sbk", "tiktok-client-secret": "sbs",
+                      "tiktok-prod-client-key": "pk", "tiktok-prod-client-secret": "ps"})
+    d = KeychainTokenStore(runner=sec)
+    m = KeychainTokenStore(runner=sec, profile="mooncub")
+    assert (d.mode, d.get("client_key"), d.get("client_secret")) == ("sandbox", "sbk", "sbs")
+    assert (m.mode, m.get("client_key"), m.get("client_secret")) == ("production", "pk", "ps")
+    assert describe_profile(m)["mode"] == "production" and describe_profile(d)["mode"] == "sandbox"
+
+
+def test_app_mode_override_and_bad_value(monkeypatch):
+    sec = FakeSecurity()
+    sec.items.update({"tiktok-client-key": "sbk", "tiktok-prod-client-key": "pk"})
+    monkeypatch.setenv("TT_APP_MODE", "sandbox")
+    assert KeychainTokenStore(runner=sec, profile="mooncub").get("client_key") == "sbk"
+    monkeypatch.setenv("TT_APP_MODE", "production")
+    assert KeychainTokenStore(runner=sec).get("client_key") == "pk"
+    monkeypatch.setenv("TT_APP_MODE", "live")
+    with pytest.raises(TokenStoreError, match="TT_APP_MODE"):
+        KeychainTokenStore(runner=sec)
+
+
+def test_file_store_production_env_names(monkeypatch, tmp_path):
+    monkeypatch.delenv("TT_APP_MODE", raising=False)
+    env = {"TIKTOK_CLIENT_KEY": "sbk", "TIKTOK_PROD_CLIENT_KEY": "pk"}
+    assert FileTokenStore(tmp_path / "t.json", environ=env, profile="builds").get("client_key") == "pk"
+    assert FileTokenStore(tmp_path / "t.json", environ=env).get("client_key") == "sbk"

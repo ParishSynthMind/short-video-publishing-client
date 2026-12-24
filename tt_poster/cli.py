@@ -250,14 +250,15 @@ def cmd_revoke(args) -> int:
 def cmd_accounts(args) -> int:
     """Every account profile: connected or not, the display name (cached from the last whoami/review),
     and when its sign-in lapses. No token values."""
-    print(f"{'account':<12} {'connected':<10} {'display name':<24} sign-in lapses in")
+    print(f"{'account':<12} {'app mode':<11} {'connected':<10} {'display name':<24} sign-in lapses in")
     for name in PROFILES:
         if name == "default" and not args.all and not describe_profile(make_store(args.store, name))["connected"]:
             continue            # the old single-account profile only shows if it is actually in use
         info = describe_profile(make_store(args.store, name))
         shown = _account(account=name) or {}
         lapse = f"{info['refresh_days_left']:.0f} days" if info["connected"] else "-"
-        print(f"{name:<12} {'yes' if info['connected'] else 'no':<10} {shown.get('display_name', '-'):<24} {lapse}")
+        yes = "yes" if info["connected"] else "no"
+        print(f"{name:<12} {info['mode']:<11} {yes:<10} {shown.get('display_name', '-'):<24} {lapse}")
     return 0
 
 
