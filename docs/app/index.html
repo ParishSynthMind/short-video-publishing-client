@@ -69,8 +69,8 @@ footer a{color:#fff;margin-right:16px}
 </div></header>
 
 <main><div class="wrap">
-<h1 id="pageTitle">Send a video to your TikTok inbox</h1>
-<p class="sub" id="pageSub">Connect your account, review the video and caption, agree, and send. It arrives in TikTok as a draft; you choose the post settings and post it in the TikTok app.</p>
+<h1 id="pageTitle">Send a video to TikTok</h1>
+<p class="sub" id="pageSub">Connect your account, review the video and caption, then send it to TikTok.</p>
 <div class="steps"><span id="s1">1. Connect TikTok</span><span id="s2">2. Review the video</span><span id="s3">3. Agree and send</span><span id="s4">4. Draft in your inbox</span></div>
 
 <div class="panel hide" id="nocomp">
@@ -215,6 +215,10 @@ function boot(){
     }).catch(function(){});
     call('/api/status').then(function(s){
       DIRECT = !!s.direct; AUDITED = !!s.audited;
+      if (!DIRECT){
+        $('pageTitle').textContent = 'Send a video to your TikTok inbox';
+        $('pageSub').textContent = 'Connect your account, review the video and caption, agree, and send. It arrives in TikTok as a draft; you choose the post settings and post it in the TikTok app.';
+      }
       if (DIRECT){
         $('pageTitle').textContent = 'Post a video to TikTok';
         $('pageSub').textContent = 'Connect your account, review the video and caption, choose who can see it and what viewers can do, then post. Nothing is sent until you press Post.';
