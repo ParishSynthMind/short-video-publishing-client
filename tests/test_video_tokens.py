@@ -109,3 +109,13 @@ def test_file_store(tmp_path, monkeypatch):
     assert isinstance(make_store("file"), FileTokenStore) and isinstance(make_store("keychain"), KeychainTokenStore)
     with pytest.raises(TokenStoreError):
         make_store("nope")
+
+
+def test_between_one_and_two_chunks_goes_whole_or_in_halves():
+    # live 24 Dec 2026: a 15.4 MB file planned as chunk_size 10 MB x 1 chunk got "chunk size is invalid"
+    p = plan_chunks(15_439_448)
+    assert (p.chunk_size, p.total_chunk_count) == (15_439_448, 1)
+    assert p.ranges() == [(0, 15_439_447)]
+    p = plan_chunks(100 * MB, 60 * MB)
+    assert p.total_chunk_count == 2 and p.chunk_size == 50 * MB
+    assert p.ranges()[-1] == (50 * MB, 100 * MB - 1)

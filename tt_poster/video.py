@@ -57,6 +57,12 @@ def plan_chunks(video_size: int, chunk_size: int = DEFAULT_CHUNK) -> ChunkPlan:
             raise VideoError("a single chunk can be at most 64 MB")
         return ChunkPlan(video_size, video_size, 1)
     count = video_size // chunk_size
+    if count == 1:
+        # Between one and two chunks: TikTok rejects chunk_size != video_size when total_chunk_count
+        # is 1 ("The chunk size is invalid", live 24 Dec 2026), so send one whole chunk, or two halves.
+        if video_size <= MAX_CHUNK:
+            return ChunkPlan(video_size, video_size, 1)
+        chunk_size, count = video_size // 2, 2
     plan = ChunkPlan(video_size, chunk_size, count)
     last_start, last_end = plan.ranges()[-1]
     if count > MAX_CHUNKS:
