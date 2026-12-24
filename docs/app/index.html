@@ -71,18 +71,25 @@ footer a{color:#fff;margin-right:16px}
 <p class="count">It listens on 127.0.0.1 only and accepts requests from this website only.</p>
 </div>
 
+<div class="panel hide" id="chooser">
+<h2>Which TikTok account?</h2>
+<p class="count">Pick the account you are connecting or sending for. Each one is saved separately on your computer.</p>
+<div class="drafts" id="acctList"></div>
+<p class="who" id="posting"></p>
+</div>
+
 <div class="panel hide" id="connect">
 <h2>Connect your TikTok account</h2>
 <p>You will sign in on TikTok's own page and choose whether to allow this app. It asks for two permissions only:</p>
 <ul class="scopes"><li><b>user.info.basic</b>: your display name and profile picture, so you can see which account a video goes to</li>
 <li><b>video.upload</b>: upload a video to your TikTok inbox as a draft, for you to finish and post in TikTok</li></ul>
-<p style="margin-top:18px"><button class="btn dark" id="btnConnect">Connect with TikTok</button></p>
+<p style="margin-top:18px"><button class="btn dark" id="btnConnect">Connect this account with TikTok</button></p>
 <p class="err" id="connectErr"></p>
 </div>
 
 <div class="panel hide" id="account">
 <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
-<div class="who"><img id="avatar" alt=""><div><div class="count">Connected TikTok account</div><b id="name"></b></div></div>
+<div class="who"><img id="avatar" alt=""><div><div class="count" id="postingAs">Posting as</div><b id="name"></b></div></div>
 <button class="btn plain" id="btnOut">Disconnect</button></div>
 </div>
 
@@ -116,16 +123,20 @@ footer a{color:#fff;margin-right:16px}
 <script>
 var API = 'http://127.0.0.1:8787';
 var drafts = [], current = null;
+var NAMES = {mooncub:'Mooncub Tales', plainspoken:'Plainspoken Money', caserecord:'The Case Record', builds:'Builds'};
+var account = (new URLSearchParams(location.search).get('account')) || localStorage.getItem('cpcAccount') || '';
+function q(path){ return path + (path.indexOf('?') < 0 ? '?' : '&') + 'account=' + encodeURIComponent(account || 'default'); }
 function $(id){ return document.getElementById(id); }
 function show(id, on){ $(id).classList.toggle('hide', !on); }
 function step(n){ for (var i = 1; i <= 4; i++){ $('s'+i).className = i < n ? 'done' : (i === n ? 'on' : ''); } }
 function call(path, body){
+  if (body !== undefined && body.account === undefined) body.account = account || 'default';
   var opt = body === undefined ? {} : {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)};
-  return fetch(API + path, opt).then(function(r){ return r.json().then(function(j){ if(!r.ok) throw new Error(j.error || ('HTTP ' + r.status)); return j; }); });
+  return fetch(API + (body === undefined ? q(path) : path), opt).then(function(r){ return r.json().then(function(j){ if(!r.ok) throw new Error(j.error || ('HTTP ' + r.status)); return j; }); });
 }
 function render(){
   var d = current; if (!d) return;
-  fetch(API + '/api/video/' + d.id).then(function(r){ if(!r.ok) throw new Error('video ' + r.status); return r.blob(); })
+  fetch(API + q('/api/video/' + d.id)).then(function(r){ if(!r.ok) throw new Error('video ' + r.status); return r.blob(); })
     .then(function(b){ if (current === d) $('preview').src = URL.createObjectURL(b); })
     .catch(function(e){ $('vname').textContent = 'Could not load the video preview: ' + e.message; });
   $('vname').textContent = d.video_name;
@@ -148,12 +159,29 @@ function loadDrafts(){
     current = drafts[0]; render();
   });
 }
+function chooser(rows){
+  $('acctList').innerHTML = '';
+  rows.forEach(function(r){
+    var b = document.createElement('button'); b.dataset.profile = r.profile;
+    b.textContent = (NAMES[r.profile] || r.profile) + (r.connected ? ' \u2713' : ' (not connected)');
+    b.className = r.profile === account ? 'sel' : '';
+    b.onclick = function(){ localStorage.setItem('cpcAccount', r.profile); location.href = './?account=' + r.profile; };
+    $('acctList').appendChild(b); });
+}
 function boot(){
   fetch(API + '/health').then(function(r){ return r.json(); }).catch(function(){ return null; }).then(function(h){
     if (!h){ show('nocomp', true); step(1); return; }
+    call('/api/accounts').then(function(j){
+      var rows = j.accounts.slice();
+      if (!rows.some(function(r){ return r.profile === account; })) account = rows.length ? rows[0].profile : 'default';
+      show('chooser', true); chooser(rows);
+      var row = rows.filter(function(r){ return r.profile === account; })[0];
+      $('posting').textContent = row && row.connected ? 'Posting as ' + (row.display_name || NAMES[account] || account) : 'Not connected yet: ' + (NAMES[account] || account);
+    }).catch(function(){});
     call('/api/status').then(function(s){
       if (!s.signed_in){ show('connect', true); step(1); return; }
       $('name').textContent = s.account.display_name; $('toName').textContent = s.account.display_name + "'s";
+      $('postingAs').textContent = 'Posting as (' + (NAMES[account] || account) + ' account)';
       if (s.account.avatar_url) $('avatar').src = s.account.avatar_url; else $('avatar').remove();
       show('account', true); show('reviewPanel', true); step(2); loadDrafts();
     }).catch(function(e){ show('connect', true); $('connectErr').textContent = e.message; });

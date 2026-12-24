@@ -8,7 +8,9 @@ An AI model writes a TikTok caption and hashtags from a short brief. The caption
 - chunked file upload
 - status polling until TikTok finishes processing
 
-**Status (23 Dec 2026):** there is now a web app on the website ([parishsynthmind.github.io/short-video-publishing-client/app/](https://parishsynthmind.github.io/short-video-publishing-client/app/)). Tested end to end on 23 Dec 2026 on that live address with a TikTok **sandbox** account: Connect with TikTok, TikTok's consent screen, back to the site, video and caption review, music-usage consent, upload, and the "Your content from Content Posting Client is ready" notice in the TikTok inbox. TikTok's app review has not approved the app yet (rejected 23 Dec for a stale demo video; resubmitted 23 Dec with the new web app and demo, now in review).
+**Status (24 Dec 2026):** multi-account support added: named account profiles (`mooncub`, `plainspoken`, `caserecord`, `builds`), each with its own tokens, queue and sign-in, chosen on the web app page or with `--account`. Tested against the mock API only; connecting the four real accounts is pending each account owner's own TikTok consent screen. See [Accounts](#accounts).
+
+**Earlier status (23 Dec 2026):** there is now a web app on the website ([parishsynthmind.github.io/short-video-publishing-client/app/](https://parishsynthmind.github.io/short-video-publishing-client/app/)). Tested end to end on 23 Dec 2026 on that live address with a TikTok **sandbox** account: Connect with TikTok, TikTok's consent screen, back to the site, video and caption review, music-usage consent, upload, and the "Your content from Content Posting Client is ready" notice in the TikTok inbox. TikTok approved the app (Production, Live) on 23 Dec 2026 after a rejection that day for a stale demo video.
 
 ![The web app: the connected TikTok account, a preview of the video, the caption with its checks, the consent box and the Send to my TikTok inbox button](media/web-app.png)
 
@@ -81,6 +83,24 @@ Open [the web app](https://parishsynthmind.github.io/short-video-publishing-clie
 
 Without the companion, the callback page still shows the address to paste into `python -m tt_poster auth`, so the command line works as before.
 
+## Accounts
+
+One TikTok app can serve several accounts. Each account is a named profile: `mooncub`, `plainspoken`, `caserecord` and `builds`. The old single-account setup still works unchanged as the profile `default`.
+
+- **Tokens.** Every profile has its own access token, refresh token, expiry times and open id. In the Keychain they are `tiktok-<profile>-access-token` and so on (`tiktok-mooncub-refresh-token`); with `--store file` they are `.tiktok_token.<profile>.json`. The app's own `client_key` and `client_secret` are shared (`tiktok-client-key`, `tiktok-client-secret`), so there is one app and several sign-ins. Refresh tokens rotate per profile, and each new one is saved before any other call.
+- **Queue.** Each profile has its own queue folder (`queue/builds/`), review page and posted log, so one account's captions can never be sent to another account.
+- **Web app.** The page asks which account first (a button per account, with a tick once connected). The companion remembers the choice in the OAuth `state`, so the callback saves the tokens under that profile only. The page then shows "Posting as" with the account's TikTok display name.
+- **Command line.** `--account NAME` on `auth`, `whoami`, `draft`, `review`, `list`, `approve`, `reject`, `edit`, `publish`, `status` and `revoke`. `python -m tt_poster accounts` lists each profile: connected or not, display name, days until the sign-in lapses (never a token value).
+
+```bash
+python -m tt_poster auth --account builds
+python -m tt_poster whoami --account builds
+python -m tt_poster accounts
+python -m tt_poster draft briefs/x.md --video clip.mp4 --account builds
+```
+
+Each account owner signs in on TikTok's own consent screen; nothing here can connect an account without that.
+
 ## The approval page (command line)
 
 `python -m tt_poster review --open` builds a page that shows "Posting as" with the creator's TikTok display name and avatar (from user info), a preview of the video, the caption with a copy button, the checks, and the line "This sends the video to your TikTok inbox as a DRAFT. You choose privacy, comments, duet, stitch and any branded-content settings in the TikTok app when you finish and post it." It shows the `approve` and `reject` commands for the person to run. The page itself never sends anything.
@@ -114,7 +134,7 @@ flowchart LR
 | `tt_poster/tokens.py` | Keychain and file stores, rotating refresh token |
 | `tt_poster/publisher.py` | the post gate, dry run, upload, polling, posted log |
 | `tt_poster/server.py` | the web app's companion: sign-in, drafts, video preview, consent and send (127.0.0.1 only) |
-| `tt_poster/cli.py` | `serve`, `auth`, `whoami`, `draft`, `review`, `list`, `approve`, `reject`, `edit`, `publish`, `status`, `revoke` |
+| `tt_poster/cli.py` | `serve`, `accounts`, `auth`, `whoami`, `draft`, `review`, `list`, `approve`, `reject`, `edit`, `publish`, `status`, `revoke` |
 | `docs/` | GitHub Pages: the website, the web app (`docs/app/`), the OAuth callback page, privacy policy and terms |
 
 ## Setup
@@ -134,6 +154,7 @@ python -m tt_poster serve                             # then open the web app on
 # or the command line:
 python -m tt_poster auth                              # sign in, paste back the address you land on
 python -m tt_poster whoami                            # who you are signed in as (TikTok display name)
+python -m tt_poster accounts                          # every account profile: connected or not (add --account NAME to any command)
 python -m tt_poster draft briefs/compound-interest.md --video briefs/demo-clip.mp4     # AI writes the caption into the queue (briefs/standing-desk.md is a second example)
 python -m tt_poster review --open                     # Posting as, video preview, caption
 python -m tt_poster approve 4efe4528 --by "Your Name"
@@ -184,7 +205,7 @@ CI runs lint and tests on every push with no secrets.
 - **Rejected 17 Nov 2026** for two fields: the app icon did not match the website favicon, and the website was a bare landing page.
 - **Fixed 17 Nov 2026:** the website ([parishsynthmind.github.io/short-video-publishing-client](https://parishsynthmind.github.io/short-video-publishing-client/)) is now a full product site, and its favicon and header logo are generated from the exact icon on the app.
 - **Rejected 1 Dec 2026:** the website, privacy and terms addresses contained "tiktok". Fixed the same day by renaming the repo and site to `short-video-publishing-client`.
-- **Rejected 23 Dec 2026:** the demo video still showed the old address and name, skipped TikTok's consent screen and showed a terminal instead of a web UI. Fixed 23 Dec: the web app above, and a new end-to-end demo recorded in the sandbox on the submitted address. Resubmitted 23 Dec 2026; in review.
+- **Rejected 23 Dec 2026:** the demo video still showed the old address and name, skipped TikTok's consent screen and showed a terminal instead of a web UI. Fixed 23 Dec: the web app above, and a new end-to-end demo recorded in the sandbox on the submitted address. Resubmitted 23 Dec 2026 and approved (Production, Live) on 23 Dec 2026.
 
 ## Not proven yet
 
@@ -205,3 +226,10 @@ CI runs lint and tests on every push with no secrets.
 ## Licence
 
 MIT
+
+## Troubleshooting (accounts)
+
+- **`unknown account`**: the name must be one of `default`, `mooncub`, `plainspoken`, `caserecord`, `builds`.
+- **"refresh token has expired or was never saved ... run `auth --account NAME`"**: that account has no sign-in yet (or it lapsed). Connect it again; the other accounts are untouched.
+- **The page says "Not connected yet"**: pick the account, press Connect, and sign in on TikTok's page **as that account**. If the browser is signed in to a different TikTok account, TikTok's page offers to switch; check the name before pressing Authorize.
+- **Tokens landed under the wrong account**: run `revoke --account NAME` for it, then connect again as the right account.

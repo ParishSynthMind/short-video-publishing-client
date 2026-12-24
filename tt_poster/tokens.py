@@ -18,6 +18,8 @@ import time
 from pathlib import Path
 from typing import Optional, Protocol
 
+PROFILES = ("default", "mooncub", "plainspoken", "caserecord", "builds")
+SHARED = ("client_key", "client_secret")     # the app's own keys: one set for every account
 KEYS = ("client_key", "client_secret", "access_token", "refresh_token", "expires_at",
         "refresh_expires_at", "open_id")
 WRITABLE = KEYS[2:]
@@ -42,14 +44,33 @@ def _check(key: str, value: str) -> None:
         raise TokenStoreError(f"refusing to store a {key} with unexpected characters")
 
 
+def check_profile(profile: str) -> str:
+    profile = (profile or "default").strip().lower()
+    if profile not in PROFILES:
+        raise TokenStoreError(f"unknown account {profile!r}; choose one of {', '.join(PROFILES)}")
+    return profile
+
+
+def profile_prefix(profile: str, prefix: str = "tiktok-") -> str:
+    """Keychain item prefix for a profile's own tokens: 'default' keeps the original names."""
+    profile = check_profile(profile)
+    return prefix if profile == "default" else f"{prefix}{profile}-"
+
+
 class KeychainTokenStore:
-    def __init__(self, account: str = "neo", prefix: str = "tiktok-", runner=subprocess.run):
+    """Each profile keeps its own tokens (tiktok-mooncub-access-token, ...); client_key and
+    client_secret are the app's and stay on the shared tiktok-client-key / tiktok-client-secret."""
+
+    def __init__(self, account: str = "neo", prefix: str = "tiktok-", runner=subprocess.run,
+                 profile: str = "default"):
         self.account = account
+        self.profile = check_profile(profile)
         self.prefix = prefix
+        self.token_prefix = profile_prefix(self.profile, prefix)
         self.run = runner
 
     def item(self, key: str) -> str:
-        return self.prefix + key.replace("_", "-")
+        return (self.prefix if key in SHARED else self.token_prefix) + key.replace("_", "-")
 
     def get(self, key: str) -> str:
         proc = self.run(["security", "find-generic-password", "-a", self.account, "-s", self.item(key), "-w"],
@@ -71,8 +92,12 @@ class KeychainTokenStore:
 
 
 class FileTokenStore:
-    def __init__(self, path: str | Path = ".tiktok_token.json", environ=None):
-        self.path = Path(path)
+    """One token file per profile (.tiktok_token.json for default, .tiktok_token.builds.json ...)."""
+
+    def __init__(self, path: str | Path = ".tiktok_token.json", environ=None, profile: str = "default"):
+        self.profile = check_profile(profile)
+        path = Path(path)
+        self.path = path if self.profile == "default" else path.with_name(f"{path.stem}.{self.profile}{path.suffix}")
         self.environ = os.environ if environ is None else environ
 
     def _file(self) -> dict:
@@ -114,10 +139,17 @@ def save_token_response(store: TokenStore, data: dict, now: Optional[float] = No
                open_id=data["open_id"])
 
 
-def make_store(kind: str = "") -> TokenStore:
+def make_store(kind: str = "", profile: str = "default") -> TokenStore:
     kind = kind or os.environ.get("TIKTOK_TOKEN_STORE", "keychain")
     if kind == "keychain":
-        return KeychainTokenStore(account=os.environ.get("TIKTOK_KEYCHAIN_ACCOUNT", "neo"))
+        return KeychainTokenStore(account=os.environ.get("TIKTOK_KEYCHAIN_ACCOUNT", "neo"), profile=profile)
     if kind == "file":
-        return FileTokenStore(os.environ.get("TIKTOK_TOKEN_FILE", ".tiktok_token.json"))
+        return FileTokenStore(os.environ.get("TIKTOK_TOKEN_FILE", ".tiktok_token.json"), profile=profile)
     raise TokenStoreError("TIKTOK_TOKEN_STORE must be keychain or file")
+
+
+def describe_profile(store: TokenStore, now: Optional[float] = None) -> dict:
+    """Connected or not, and when the sign-in lapses. Never returns a token value."""
+    left = seconds_left(store, "refresh_expires_at", now)
+    return {"connected": left > 0, "access_seconds_left": max(seconds_left(store, now=now), 0),
+            "refresh_days_left": max(left, 0) / 86400}

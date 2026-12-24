@@ -27,14 +27,14 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Callable, Dict, Optional
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 from .brief import load_brief
 from .draft import Caption
 from .publisher import PostedLog, publish_approved
 from .queue import ApprovalQueue, QueueError
 from .tiktok import AuthError, TikTokError, authorization_url, exchange_code, revoke
-from .tokens import TokenStoreError, make_store, save_token_response
+from .tokens import PROFILES, TokenStoreError, check_profile, describe_profile, make_store, save_token_response
 from .validate import validate
 
 DEFAULT_ORIGINS = ("https://parishsynthmind.github.io",)
@@ -59,43 +59,67 @@ class App:
         self.revoker = revoker
         self.publisher = publisher
         self.clock = clock
-        self.states: Dict[str, float] = {}
+        self.states: Dict[str, tuple] = {}      # state -> (started at, account it was started for)
         self.jobs: Dict[str, dict] = {}
         self.lock = threading.Lock()
 
     # ---------- helpers ----------
-    def store(self):
-        return make_store(self.store_kind)
+    def store(self, account: str = "default"):
+        return make_store(self.store_kind, account)
 
-    def queue(self) -> ApprovalQueue:
-        return ApprovalQueue(self.queue_dir / "queue.json")
+    def dir(self, account: str = "default") -> Path:
+        account = check_profile(account)
+        return self.queue_dir if account == "default" else self.queue_dir / account
 
-    def account(self) -> Optional[dict]:
+    def queue(self, account: str = "default") -> ApprovalQueue:
+        return ApprovalQueue(self.dir(account) / "queue.json")
+
+    def account(self, account: str = "default") -> Optional[dict]:
         try:
-            info = dataclasses.asdict(self.make_client(self.store()).user_info())
+            info = dataclasses.asdict(self.make_client(self.store(account)).user_info())
         except (TikTokError, TokenStoreError, KeyError, ValueError):
             return None
         info.pop("union_id", None)
-        cache = self.queue_dir / "account.json"
+        cache = self.dir(account) / "account.json"
         cache.parent.mkdir(parents=True, exist_ok=True)
         cache.write_text(json.dumps(info), encoding="utf-8")
         return info
 
     # ---------- sign-in ----------
-    def status(self) -> dict:
-        acct = self.account()
-        return {"signed_in": bool(acct), "account": acct, "scopes": ["user.info.basic", "video.upload"]}
+    def status(self, account: str = "default") -> dict:
+        check_profile(account)
+        acct = self.account(account)
+        return {"signed_in": bool(acct), "account": acct, "profile": account,
+                "scopes": ["user.info.basic", "video.upload"]}
 
-    def auth_start(self) -> dict:
+    def accounts(self) -> dict:
+        """The chooser on the page: every profile and whether it is connected (cached name, no tokens)."""
+        rows = []
+        for name in PROFILES:
+            info = describe_profile(self.store(name))
+            if name == "default" and not info["connected"]:
+                continue
+            try:
+                shown = json.loads((self.dir(name) / "account.json").read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                shown = {}
+            rows.append({"profile": name, "connected": info["connected"],
+                         "display_name": shown.get("display_name", ""),
+                         "refresh_days_left": round(info["refresh_days_left"])})
+        return {"accounts": rows}
+
+    def auth_start(self, account: str = "default") -> dict:
+        account = check_profile(account)
         now = self.clock()
-        self.states = {s: t for s, t in self.states.items() if now - t < STATE_TTL}
+        self.states = {s: v for s, v in self.states.items() if now - v[0] < STATE_TTL}
         state = secrets.token_urlsafe(24)
-        self.states[state] = now
-        return {"url": authorization_url(self.store().get("client_key"), self.redirect_uri, state)}
+        self.states[state] = (now, account)       # the callback saves the tokens under THIS account only
+        return {"url": authorization_url(self.store(account).get("client_key"), self.redirect_uri, state),
+                "profile": account}
 
     def auth_finish(self, body: dict) -> dict:
         state = str(body.get("state", ""))
-        started = self.states.pop(state, None)
+        started, account = self.states.pop(state, (None, "default"))
         if started is None or self.clock() - started > STATE_TTL:
             raise AuthError("this sign-in link has expired or was not started here; press Connect again")
         if body.get("error"):
@@ -107,18 +131,19 @@ class App:
         if granted and "video.upload" not in granted:
             raise AuthError("video.upload was not allowed on TikTok's screen, so nothing can be sent; "
                             "press Connect again and allow it")
-        store = self.store()
+        store = self.store(account)
         data = self.exchange(code, store.get("client_key"), store.get("client_secret"), self.redirect_uri)
         save_token_response(store, data)
-        return {"signed_in": True, "scopes": data.get("scope", ""), "account": self.account()}
+        return {"signed_in": True, "scopes": data.get("scope", ""), "profile": account,
+                "account": self.account(account)}
 
-    def sign_out(self) -> dict:
-        store = self.store()
+    def sign_out(self, account: str = "default") -> dict:
+        store = self.store(check_profile(account))
         try:
             self.revoker(store.get("access_token"), store.get("client_key"), store.get("client_secret"))
         except (TikTokError, TokenStoreError):
             pass
-        (self.queue_dir / "account.json").unlink(missing_ok=True)
+        (self.dir(account) / "account.json").unlink(missing_ok=True)
         return {"signed_in": False}
 
     # ---------- drafts ----------
@@ -130,21 +155,21 @@ class App:
                 "publish_id": item.get("publish_id"), "error": item.get("error"),
                 "created_at": item["created_at"]}
 
-    def drafts(self) -> dict:
-        items = [self.public_item(i) for i in self.queue().load()
+    def drafts(self, account: str = "default") -> dict:
+        items = [self.public_item(i) for i in self.queue(account).load()
                  if i["status"] in ("pending", "approved", "processing", "sent_to_inbox", "failed")]
         items.sort(key=lambda i: (i["status"] != "pending", i["created_at"]), reverse=False)
         return {"drafts": items, "music_terms": MUSIC_TERMS}
 
-    def video_path(self, item_id: str) -> Path:
+    def video_path(self, item_id: str, account: str = "default") -> Path:
         if not ID_RE.match(item_id):
             raise QueueError("bad draft id")
-        video = self.queue().get(item_id).get("video") or ""
+        video = self.queue(account).get(item_id).get("video") or ""
         if not video or not Path(video).is_file():
             raise QueueError("the video file for this draft is missing")
         return Path(video)
 
-    def send(self, body: dict) -> dict:
+    def send(self, body: dict, account: str = "default") -> dict:
         """The creator's consent and send, in one step: optional caption edit (checked again),
         approval pinned to the caption and video, then the upload to the TikTok inbox."""
         item_id = str(body.get("id", ""))
@@ -152,10 +177,10 @@ class App:
             raise QueueError("bad draft id")
         if body.get("music_consent") is not True:
             raise QueueError("tick the box to agree to TikTok's Music Usage Confirmation before sending")
-        acct = self.account()
+        acct = self.account(account)
         if not acct:
-            raise AuthError("connect your TikTok account first")
-        queue = self.queue()
+            raise AuthError(f"connect the {account} TikTok account first")
+        queue = self.queue(account)
         item = queue.get(item_id)
         if item["status"] != "pending":
             raise QueueError(f"this draft is {item['status']}, only a pending draft can be sent")
@@ -173,19 +198,20 @@ class App:
         job = {"id": item_id, "lines": [f"Approved by {acct.get('display_name') or 'the creator'}; uploading"],
                "done": False, "result": None, "detail": ""}
         with self.lock:
-            self.jobs[item_id] = job
-        threading.Thread(target=self._run_publish, args=(item_id,), daemon=True).start()
+            self.jobs[(account, item_id)] = job
+        threading.Thread(target=self._run_publish, args=(item_id, account), daemon=True).start()
         return {"started": True, "id": item_id}
 
-    def _run_publish(self, item_id: str) -> None:
-        job = self.jobs[item_id]
+    def _run_publish(self, item_id: str, account: str = "default") -> None:
+        job = self.jobs[(account, item_id)]
 
         def say(line: str) -> None:
             with self.lock:
                 job["lines"].append(line)
         try:
-            client = self.make_client(self.store())
-            run = self.publisher(self.queue(), PostedLog(self.queue_dir / "posted-log.jsonl"), load_brief, client,
+            client = self.make_client(self.store(account))
+            run = self.publisher(self.queue(account), PostedLog(self.dir(account) / "posted-log.jsonl"),
+                                 load_brief, client,
                                  only=item_id, say=say)
             outcome = run.outcomes[-1] if run.outcomes else None
             with self.lock:
@@ -198,9 +224,9 @@ class App:
             with self.lock:
                 job["done"] = True
 
-    def job(self, item_id: str) -> dict:
+    def job(self, item_id: str, account: str = "default") -> dict:
         with self.lock:
-            job = self.jobs.get(item_id)
+            job = self.jobs.get((account, item_id))
             if not job:
                 raise QueueError("no send in progress for this draft")
             return json.loads(json.dumps(job))
@@ -249,6 +275,11 @@ def make_handler(app: App, allowed_origins) -> type:
                 raise QueueError("request body is not JSON")
             return data if isinstance(data, dict) else {}
 
+        def _account(self, body: Optional[dict] = None) -> str:
+            """The account the page is working on: ?account=NAME, or "account" in a POST body."""
+            name = (body or {}).get("account") or parse_qs(urlparse(self.path).query).get("account", ["default"])[0]
+            return str(name).lower()
+
         def _guard(self) -> bool:
             if not self._origin_ok():
                 self._json(403, {"error": "this page is not allowed to use the companion"})
@@ -278,14 +309,17 @@ def make_handler(app: App, allowed_origins) -> type:
                 return
             if not self._guard():
                 return
+            account = self._account()
             if path == "/api/status":
-                self._run(app.status)
+                self._run(lambda: app.status(account))
+            elif path == "/api/accounts":
+                self._run(app.accounts)
             elif path == "/api/drafts":
-                self._run(app.drafts)
+                self._run(lambda: app.drafts(account))
             elif path.startswith("/api/job/"):
-                self._run(lambda: app.job(path.rsplit("/", 1)[-1]))
+                self._run(lambda: app.job(path.rsplit("/", 1)[-1], account))
             elif path.startswith("/api/video/"):
-                self._video(path.rsplit("/", 1)[-1])
+                self._video(path.rsplit("/", 1)[-1], account)
             else:
                 self._json(404, {"error": "not found"})
 
@@ -298,17 +332,19 @@ def make_handler(app: App, allowed_origins) -> type:
             except QueueError as exc:
                 self._json(400, {"error": str(exc)})
                 return
-            routes = {"/api/auth/start": app.auth_start, "/api/auth/finish": lambda: app.auth_finish(body),
-                      "/api/signout": app.sign_out, "/api/send": lambda: app.send(body)}
+            account = self._account(body)
+            routes = {"/api/auth/start": lambda: app.auth_start(account),
+                      "/api/auth/finish": lambda: app.auth_finish(body),
+                      "/api/signout": lambda: app.sign_out(account), "/api/send": lambda: app.send(body, account)}
             if path in routes:
                 self._run(routes[path])
             else:
                 self._json(404, {"error": "not found"})
 
-        def _video(self, item_id: str) -> None:
+        def _video(self, item_id: str, account: str = "default") -> None:
             try:
-                path = app.video_path(item_id)
-            except QueueError as exc:
+                path = app.video_path(item_id, account)
+            except (QueueError, TokenStoreError) as exc:
                 self._json(404, {"error": str(exc)})
                 return
             size = path.stat().st_size

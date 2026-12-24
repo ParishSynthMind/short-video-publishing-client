@@ -18,19 +18,31 @@ from .publisher import PostedLog, publish_approved
 from .queue import ApprovalQueue, QueueError, consent_line, render_review_html
 from .tiktok import (TikTokClient, TikTokError, authorization_url, exchange_code, new_state, parse_redirect,
                      refresh_token, revoke)
-from .tokens import TokenStoreError, make_store, save_token_response, seconds_left
+from .tokens import (PROFILES, TokenStoreError, check_profile, describe_profile, make_store, save_token_response,
+                     seconds_left)
 from .validate import validate
 from .video import VideoError, file_digest
 
 DEFAULT_REDIRECT = "https://parishsynthmind.github.io/short-video-publishing-client/callback/"
 
 
-def _queue_dir() -> Path:
-    return Path(os.environ.get("QUEUE_DIR", "queue"))
+def _queue_dir(account: str = "default") -> Path:
+    """Each account has its own queue folder (queue/builds/...); 'default' keeps queue/ as before."""
+    base = Path(os.environ.get("QUEUE_DIR", "queue"))
+    account = check_profile(account)
+    return base if account == "default" else base / account
 
 
-def _queue() -> ApprovalQueue:
-    return ApprovalQueue(_queue_dir() / "queue.json")
+def _queue(account: str = "default") -> ApprovalQueue:
+    return ApprovalQueue(_queue_dir(account) / "queue.json")
+
+
+def _acct(args) -> str:
+    return check_profile(getattr(args, "account", "default"))
+
+
+def _store(args):
+    return make_store(args.store, _acct(args))
 
 
 def _direct_post_enabled() -> bool:
@@ -38,14 +50,14 @@ def _direct_post_enabled() -> bool:
     return os.environ.get("TIKTOK_DIRECT_POST", "false").lower() == "true"
 
 
-def _account(store_kind: Optional[str] = None) -> Optional[dict]:
+def _account(store_kind: Optional[str] = None, account: str = "default") -> Optional[dict]:
     """Who the page will post as (display name and avatar, from user info). `review` and `whoami`
     look it up live and cache it in the queue folder; every other command re-uses the cache. None
     when not signed in, so the page still renders offline."""
-    cache = _queue_dir() / "account.json"
+    cache = _queue_dir(account) / "account.json"
     if store_kind is not None:
         try:
-            info = dataclasses.asdict(make_client(make_store(store_kind)).user_info())
+            info = dataclasses.asdict(make_client(make_store(store_kind, account)).user_info())
             cache.parent.mkdir(parents=True, exist_ok=True)
             cache.write_text(json.dumps(info), encoding="utf-8")
             return info
@@ -57,10 +69,11 @@ def _account(store_kind: Optional[str] = None) -> Optional[dict]:
         return None
 
 
-def _write_review(queue: ApprovalQueue, store_kind: Optional[str] = None) -> Path:
-    out = _queue_dir() / "review.html"
+def _write_review(queue: ApprovalQueue, store_kind: Optional[str] = None, account: str = "default") -> Path:
+    out = _queue_dir(account) / "review.html"
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(render_review_html(queue.load(), str(queue.path), _account(store_kind)), encoding="utf-8")
+    out.write_text(render_review_html(queue.load(), str(queue.path), _account(store_kind, account)),
+                   encoding="utf-8")
     return out
 
 
@@ -73,7 +86,10 @@ def make_client(store) -> TikTokClient:
     invalid. Every refresh saves the new (rotated) refresh token straight away."""
     def do_refresh() -> str:
         if seconds_left(store, "refresh_expires_at") <= 0:
-            raise TikTokError("the TikTok refresh token has expired (they last about 180 days); run `auth`")
+            account = getattr(store, "profile", "default")
+            again = "auth" if account == "default" else f"auth --account {account}"
+            raise TikTokError(f"the TikTok refresh token has expired or was never saved (they last about 180 "
+                              f"days); run `{again}`")
         data = refresh_token(store.get("refresh_token"), store.get("client_key"), store.get("client_secret"))
         save_token_response(store, data)
         return data["access_token"]
@@ -83,11 +99,11 @@ def make_client(store) -> TikTokClient:
 
 
 def cmd_auth(args) -> int:
-    store = make_store(args.store)
+    store = _store(args)
     client_key, client_secret = store.get("client_key"), store.get("client_secret")
     state = new_state()
     url = authorization_url(client_key, _redirect(), state)
-    print("1. Sign in to TikTok on this page and press Authorize:\n" + url)
+    print(f"1. Sign in to TikTok as the {_acct(args)} account on this page and press Authorize:\n" + url)
     if not args.no_browser:
         webbrowser.open(url)
     redirected = args.redirected_url or input("2. Paste the full address of the page TikTok sent you to: ")
@@ -101,10 +117,10 @@ def cmd_auth(args) -> int:
 
 
 def cmd_whoami(args) -> int:
-    store = make_store(args.store)
+    store = _store(args)
     client = make_client(store)
     user = client.user_info()
-    cache = _queue_dir() / "account.json"
+    cache = _queue_dir(_acct(args)) / "account.json"
     cache.parent.mkdir(parents=True, exist_ok=True)
     cache.write_text(json.dumps(dataclasses.asdict(user)), encoding="utf-8")
     print(f"Signed in to TikTok as {user.display_name or '(no display name)'}")
@@ -128,7 +144,7 @@ def cmd_draft(args) -> int:
         raise VideoError(f"video file not found: {video or '(set video: in the brief or pass --video)'}")
     drafter = OfflineDrafter() if args.offline else ClaudeDrafter(model=args.model)
     cap, report, attempts = draft_with_checks(drafter, brief, attempts=args.attempts)
-    queue = _queue()
+    queue = _queue(_acct(args))
     item = queue.add(str(args.brief), cap, report.to_list(), report.ok, video=str(Path(video).resolve()),
                      video_digest=file_digest(video))
     print(f"Caption {item['id']} ({len(cap.title())} characters, {attempts} attempt(s)): {item['status']}")
@@ -136,12 +152,12 @@ def cmd_draft(args) -> int:
     print(report.as_text())
     if getattr(drafter, "usage", None):
         print(f"Claude tokens: {sum(u[0] for u in drafter.usage)} in, {sum(u[1] for u in drafter.usage)} out")
-    print(f"Review page: {_write_review(queue)}")
+    print(f"Review page: {_write_review(queue, account=_acct(args))}")
     return 0 if report.ok else 2
 
 
 def cmd_review(args) -> int:
-    out = _write_review(_queue(), args.store)
+    out = _write_review(_queue(_acct(args)), args.store, _acct(args))
     print(f"Review page: {out}")
     if args.open:
         webbrowser.open(out.resolve().as_uri())
@@ -149,7 +165,7 @@ def cmd_review(args) -> int:
 
 
 def cmd_list(args) -> int:
-    for item in _queue().load():
+    for item in _queue(_acct(args)).load():
         print(f"{item['id']}  {item['status']:<13}  {len(item['commentary']):>4} chars  {item['commentary'][:60]}")
     return 0
 
@@ -161,8 +177,8 @@ def cmd_approve(args) -> int:
         if extras:
             raise QueueError("--" + ", --".join(e.replace("_", "-") for e in extras) + " only apply to "
                              "--mode direct; an inbox draft's settings are chosen in the TikTok app")
-        item = _queue().approve(args.id, args.by, {"mode": "inbox"})
-        _write_review(_queue())
+        item = _queue(_acct(args)).approve(args.id, args.by, {"mode": "inbox"})
+        _write_review(_queue(_acct(args)), account=_acct(args))
         print(f"Approved {item['id']}. `publish` sends it to your TikTok inbox as a draft; you choose privacy, "
               "comments, duet, stitch and disclosure in the TikTok app when you post it.")
         return 0
@@ -175,22 +191,22 @@ def cmd_approve(args) -> int:
         "disclose_commercial": args.your_brand or args.branded_content,
         "your_brand": args.your_brand, "branded_content": args.branded_content, "cover_ms": args.cover_ms,
     }
-    item = _queue().approve(args.id, args.by, settings)
-    _write_review(_queue())
+    item = _queue(_acct(args)).approve(args.id, args.by, settings)
+    _write_review(_queue(_acct(args)), account=_acct(args))
     print(f"Approved {item['id']} as a Direct Post, privacy {args.privacy}.")
     print(consent_line(settings))
     return 0
 
 
 def cmd_reject(args) -> int:
-    _queue().reject(args.id, args.reason)
-    _write_review(_queue())
+    _queue(_acct(args)).reject(args.id, args.reason)
+    _write_review(_queue(_acct(args)), account=_acct(args))
     print(f"Rejected {args.id}.")
     return 0
 
 
 def cmd_edit(args) -> int:
-    queue = _queue()
+    queue = _queue(_acct(args))
     item = queue.get(args.id)
     old = Caption.from_dict(item["draft"])
     text = Path(args.text_file).read_text(encoding="utf-8") if args.text_file else old.text
@@ -199,25 +215,25 @@ def cmd_edit(args) -> int:
     cap = Caption(text=text.strip(), hashtags=tags, facts_used=old.facts_used)
     report = validate(cap, load_brief(item["brief"]))
     queue.edit(args.id, cap, report.to_list(), report.ok)
-    _write_review(queue)
+    _write_review(queue, account=_acct(args))
     print(f"Edited {args.id}; it is back to {'pending' if report.ok else 'failed'} and needs approving again.")
     print(report.as_text())
     return 0 if report.ok else 2
 
 
 def cmd_publish(args) -> int:
-    queue = _queue()
-    client = None if args.dry_run else make_client(make_store(args.store))
+    queue = _queue(_acct(args))
+    client = None if args.dry_run else make_client(_store(args))
     audited = os.environ.get("TIKTOK_APP_AUDITED", "false").lower() == "true"
-    run = publish_approved(queue, PostedLog(_queue_dir() / "posted-log.jsonl"), load_brief, client,
+    run = publish_approved(queue, PostedLog(_queue_dir(_acct(args)) / "posted-log.jsonl"), load_brief, client,
                            audited=audited, dry_run=args.dry_run, only=args.id, wait_seconds=args.wait,
                            direct_enabled=_direct_post_enabled())
-    _write_review(queue)
+    _write_review(queue, account=_acct(args))
     return run.exit_code
 
 
 def cmd_status(args) -> int:
-    st = make_client(make_store(args.store)).fetch_status(args.publish_id)
+    st = make_client(_store(args)).fetch_status(args.publish_id)
     print(f"{args.publish_id}: {st.get('status')}"
           + (f" ({st['fail_reason']})" if st.get("fail_reason") else "")
           + (f", post id {st['publicaly_available_post_id'][0]}" if st.get("publicaly_available_post_id") else ""))
@@ -225,9 +241,23 @@ def cmd_status(args) -> int:
 
 
 def cmd_revoke(args) -> int:
-    store = make_store(args.store)
+    store = _store(args)
     revoke(store.get("access_token"), store.get("client_key"), store.get("client_secret"))
-    print("Access revoked. Run `auth` to sign in again.")
+    print(f"Access revoked for the {_acct(args)} account. Run `auth --account {_acct(args)}` to sign in again.")
+    return 0
+
+
+def cmd_accounts(args) -> int:
+    """Every account profile: connected or not, the display name (cached from the last whoami/review),
+    and when its sign-in lapses. No token values."""
+    print(f"{'account':<12} {'connected':<10} {'display name':<24} sign-in lapses in")
+    for name in PROFILES:
+        if name == "default" and not args.all and not describe_profile(make_store(args.store, name))["connected"]:
+            continue            # the old single-account profile only shows if it is actually in use
+        info = describe_profile(make_store(args.store, name))
+        shown = _account(account=name) or {}
+        lapse = f"{info['refresh_days_left']:.0f} days" if info["connected"] else "-"
+        print(f"{name:<12} {'yes' if info['connected'] else 'no':<10} {shown.get('display_name', '-'):<24} {lapse}")
     return 0
 
 
@@ -241,22 +271,29 @@ def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="tt_poster", description=__doc__)
     p.add_argument("--store", default="", help="keychain (default) or file")
     sub = p.add_subparsers(dest="cmd", required=True)
+    acct = argparse.ArgumentParser(add_help=False)
+    acct.add_argument("--account", default=os.environ.get("TIKTOK_ACCOUNT", "default"), choices=PROFILES,
+                      help="which TikTok account: " + ", ".join(PROFILES) + " (default keeps the single-account setup)")
+
+    ac = sub.add_parser("accounts", help="list the account profiles: connected or not, name, sign-in expiry")
+    ac.add_argument("--all", action="store_true", help="also show the unused 'default' profile")
+    ac.set_defaults(func=cmd_accounts)
 
     sv = sub.add_parser("serve", help="run the companion for the web app on the website (127.0.0.1 only)")
     sv.add_argument("--port", type=int, default=8787)
     sv.set_defaults(func=cmd_serve)
 
-    a = sub.add_parser("auth", help="sign in with TikTok (Login Kit) and save the tokens")
+    a = sub.add_parser("auth", parents=[acct], help="sign in with TikTok (Login Kit) and save the tokens")
     a.add_argument("--no-browser", action="store_true")
     a.add_argument("--redirected-url", help="the address TikTok redirected to (otherwise asked for)")
     a.set_defaults(func=cmd_auth)
 
-    w = sub.add_parser("whoami", help="who you are signed in as (TikTok display name)")
+    w = sub.add_parser("whoami", parents=[acct], help="who you are signed in as (TikTok display name)")
     w.add_argument("--creator-info", action="store_true",
                    help="also query Direct Post creator info (needs the video.publish scope; off by default)")
     w.set_defaults(func=cmd_whoami)
 
-    d = sub.add_parser("draft", help="write a caption for a video into the approval queue")
+    d = sub.add_parser("draft", parents=[acct], help="write a caption for a video into the approval queue")
     d.add_argument("brief")
     d.add_argument("--video", help="video file (overrides video: in the brief)")
     d.add_argument("--offline", action="store_true", help="no AI, template caption")
@@ -264,13 +301,13 @@ def build_parser() -> argparse.ArgumentParser:
     d.add_argument("--model", default="claude-sonnet-5-5")
     d.set_defaults(func=cmd_draft)
 
-    r = sub.add_parser("review", help="rebuild queue/review.html")
+    r = sub.add_parser("review", parents=[acct], help="rebuild queue/review.html")
     r.add_argument("--open", action="store_true")
     r.set_defaults(func=cmd_review)
 
-    sub.add_parser("list", help="list the queue").set_defaults(func=cmd_list)
+    sub.add_parser("list", parents=[acct], help="list the queue").set_defaults(func=cmd_list)
 
-    ap = sub.add_parser("approve", help="approve a caption and video for upload to your TikTok inbox")
+    ap = sub.add_parser("approve", parents=[acct], help="approve a caption and video for upload to your TikTok inbox")
     ap.add_argument("id")
     ap.add_argument("--by", required=True)
     ap.add_argument("--mode", choices=["inbox", "direct"], default="inbox",
@@ -288,28 +325,29 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--cover-ms", type=int, default=1000, help="cover frame, milliseconds into the video")
     ap.set_defaults(func=cmd_approve)
 
-    rj = sub.add_parser("reject", help="reject a caption")
+    rj = sub.add_parser("reject", parents=[acct], help="reject a caption")
     rj.add_argument("id")
     rj.add_argument("--reason", default="")
     rj.set_defaults(func=cmd_reject)
 
-    e = sub.add_parser("edit", help="replace a caption's text or hashtags (needs approving again)")
+    e = sub.add_parser("edit", parents=[acct], help="replace a caption's text or hashtags (needs approving again)")
     e.add_argument("id")
     e.add_argument("--text-file")
     e.add_argument("--hashtags", help="comma separated, without #")
     e.set_defaults(func=cmd_edit)
 
-    pb = sub.add_parser("publish", help="upload every approved video to your TikTok inbox as a draft")
+    pb = sub.add_parser("publish", parents=[acct], help="upload every approved video to your TikTok inbox as a draft")
     pb.add_argument("--dry-run", action="store_true", help="show the exact requests, send nothing")
     pb.add_argument("--id", help="post only this one")
     pb.add_argument("--wait", type=float, default=600, help="seconds to wait for TikTok processing")
     pb.set_defaults(func=cmd_publish)
 
-    st = sub.add_parser("status", help="check a publish_id")
+    st = sub.add_parser("status", parents=[acct], help="check a publish_id")
     st.add_argument("publish_id")
     st.set_defaults(func=cmd_status)
 
-    sub.add_parser("revoke", help="revoke this app's access to the account").set_defaults(func=cmd_revoke)
+    rv = sub.add_parser("revoke", parents=[acct], help="revoke this app's access to the account")
+    rv.set_defaults(func=cmd_revoke)
     return p
 
 
