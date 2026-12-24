@@ -49,6 +49,15 @@ li.ok{color:var(--ok)} li.error{color:var(--bad)} li.warning{color:#b26a00}
 .drafts{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 14px}
 .drafts button{border:1px solid var(--line);background:#fff;border-radius:8px;padding:6px 12px;cursor:pointer}
 .drafts button.sel{border-color:var(--navy);background:#e9eefb}
+.dp{border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:14px 0;background:#fafbfd}
+.dp h3{margin:0 0 8px;font-size:1.02rem;color:var(--navy)}
+.dp select{width:100%;font:inherit;padding:9px 10px;border:1px solid #c9cfdc;border-radius:8px;background:#fff}
+.dp .row{display:flex;gap:18px;flex-wrap:wrap;margin:6px 0}
+.dp .row label{display:flex;gap:7px;align-items:center}
+.dp label.off{color:#9aa0ab}
+.switch{display:flex;gap:10px;align-items:center;font-weight:600}
+.label-note{background:#eefaf1;border-left:4px solid var(--ok);padding:8px 12px;border-radius:6px;margin:8px 0;font-size:.93rem}
+.statement{font-size:.95rem;margin:12px 0}
 .hide{display:none}
 footer{background:var(--navy);color:#c9d2e8;padding:22px 0;font-size:.92rem}
 footer a{color:#fff;margin-right:16px}
@@ -60,8 +69,8 @@ footer a{color:#fff;margin-right:16px}
 </div></header>
 
 <main><div class="wrap">
-<h1>Send a video to your TikTok inbox</h1>
-<p class="sub">Connect your account, review the video and caption, agree, and send. It arrives in TikTok as a draft; you choose the post settings and post it in the TikTok app.</p>
+<h1 id="pageTitle">Send a video to your TikTok inbox</h1>
+<p class="sub" id="pageSub">Connect your account, review the video and caption, agree, and send. It arrives in TikTok as a draft; you choose the post settings and post it in the TikTok app.</p>
 <div class="steps"><span id="s1">1. Connect TikTok</span><span id="s2">2. Review the video</span><span id="s3">3. Agree and send</span><span id="s4">4. Draft in your inbox</span></div>
 
 <div class="panel hide" id="nocomp">
@@ -80,8 +89,8 @@ footer a{color:#fff;margin-right:16px}
 
 <div class="panel hide" id="connect">
 <h2>Connect your TikTok account</h2>
-<p>You will sign in on TikTok's own page and choose whether to allow this app. It asks for two permissions only:</p>
-<ul class="scopes"><li><b>user.info.basic</b>: your display name and profile picture, so you can see which account a video goes to</li>
+<p id="scopeIntro">You will sign in on TikTok's own page and choose whether to allow this app. It asks for two permissions only:</p>
+<ul class="scopes" id="scopeList"><li><b>user.info.basic</b>: your display name and profile picture, so you can see which account a video goes to</li>
 <li><b>video.upload</b>: upload a video to your TikTok inbox as a draft, for you to finish and post in TikTok</li></ul>
 <p style="margin-top:18px"><button class="btn dark" id="btnConnect">Connect this account with TikTok</button></p>
 <p class="err" id="connectErr"></p>
@@ -104,9 +113,32 @@ footer a{color:#fff;margin-right:16px}
 <div class="tags" id="tags"></div>
 <div class="count" id="count"></div>
 <ul class="checks" id="checks"></ul>
-<div class="note">This sends the video to <b id="toName">your</b> TikTok inbox as a <b>draft</b>. Nothing is posted publicly. In TikTok you add the caption, choose who can see it, whether comments, duets and stitches are allowed, and any branded-content disclosure, then post it yourself.</div>
-<div class="consent"><input type="checkbox" id="agree"><label for="agree">By sending, I agree to TikTok's <a href="https://www.tiktok.com/legal/page/global/music-usage-confirmation/en" target="_blank" rel="noopener">Music Usage Confirmation</a>, and I confirm I have reviewed this video and caption.</label></div>
+<div id="inboxBox"><div class="note">This sends the video to <b id="toName">your</b> TikTok inbox as a <b>draft</b>. Nothing is posted publicly. In TikTok you add the caption, choose who can see it, whether comments, duets and stitches are allowed, and any branded-content disclosure, then post it yourself.</div>
+<div class="consent"><input type="checkbox" id="agree"><label for="agree">By sending, I agree to TikTok's <a id="musicLink" href="https://www.tiktok.com/legal/page/global/music-usage-confirmation/en" target="_blank" rel="noopener">Music Usage Confirmation</a>, and I confirm I have reviewed this video and caption.</label></div>
 <button class="btn gold" id="btnSend" disabled>Send to my TikTok inbox</button> <button class="btn plain" id="btnCopy">Copy caption</button>
+</div>
+<div id="directBox" class="hide">
+<div class="dp"><h3>Posting to TikTok as <span id="dpNick"></span></h3>
+<div class="count" id="dpLimit"></div></div>
+<div class="dp"><h3><label for="dpPrivacy">Who can view this video</label></h3>
+<select id="dpPrivacy"><option value="" selected disabled>Choose who can view this video</option></select>
+<div class="count" id="dpAudit"></div></div>
+<div class="dp"><h3>Allow users to</h3>
+<div class="row"><label id="lComment"><input type="checkbox" id="dpComment"> Comment</label>
+<label id="lDuet"><input type="checkbox" id="dpDuet"> Duet</label>
+<label id="lStitch"><input type="checkbox" id="dpStitch"> Stitch</label></div></div>
+<div class="dp"><label class="switch"><input type="checkbox" id="dpDisclose"> Disclose video content</label>
+<div class="count">Turn on to disclose that this video promotes goods or services in exchange for something of value.</div>
+<div id="dpDiscloseBox" class="hide">
+<div class="row"><label><input type="checkbox" id="dpYourBrand"> Your brand <span class="count">(you are promoting yourself or your own business)</span></label></div>
+<div class="row"><label id="lBranded"><input type="checkbox" id="dpBranded"> Branded content <span class="count">(you are promoting another brand or a third party)</span></label></div>
+<div class="label-note hide" id="dpLabel"></div>
+</div></div>
+<div class="label-note hide" id="dpAigc">This video will be labelled <b>Creator labelled as AI-generated</b> on TikTok.</div>
+<p class="statement" id="dpStatement"></p>
+<p class="count">After you post, it may take a few minutes for the video to process and be visible on your profile.</p>
+<button class="btn gold" id="btnPost" disabled>Post to TikTok</button>
+</div>
 <p class="err" id="sendErr"></p>
 </div></div>
 </div>
@@ -114,6 +146,7 @@ footer a{color:#fff;margin-right:16px}
 <div class="panel hide" id="progress">
 <h2 id="progTitle">Uploading to TikTok</h2>
 <div class="log" id="log"></div>
+<p id="finishDirect" class="hide">Posted. It may take a few minutes for the video to process and be visible on your profile.</p>
 <p id="finish" class="hide">Open the TikTok app and tap the notification <b>"Your video is ready"</b> in your inbox to finish the post: paste the caption, choose the settings and post it.</p>
 </div>
 </div></main>
@@ -146,6 +179,8 @@ function render(){
   $('checks').innerHTML = (d.checks.length ? d.checks : [{severity:'ok', message:'All checks passed.'}]).map(function(c){
     var li = document.createElement('li'); li.className = c.severity; li.textContent = (c.severity === 'ok' ? '' : c.severity.toUpperCase() + ': ') + c.message; return li.outerHTML; }).join('');
   $('agree').checked = false; $('btnSend').disabled = true; $('sendErr').textContent = '';
+  if (DIRECT){ ['dpComment','dpDuet','dpStitch','dpDisclose','dpYourBrand','dpBranded'].forEach(function(id){ $(id).checked = false; });
+    $('dpPrivacy').selectedIndex = 0; show('dpAigc', !!d.ai_generated); if (creator) dpUpdate(); }
   Array.prototype.forEach.call($('draftList').children, function(b){ b.classList.toggle('sel', b.dataset.id === d.id); });
 }
 function loadDrafts(){
@@ -179,11 +214,21 @@ function boot(){
       $('posting').textContent = row && row.connected ? 'Posting as ' + (row.display_name || NAMES[account] || account) : 'Not connected yet: ' + (NAMES[account] || account);
     }).catch(function(){});
     call('/api/status').then(function(s){
+      DIRECT = !!s.direct; AUDITED = !!s.audited;
+      if (DIRECT){
+        $('pageTitle').textContent = 'Post a video to TikTok';
+        $('pageSub').textContent = 'Connect your account, review the video and caption, choose who can see it and what viewers can do, then post. Nothing is sent until you press Post.';
+        $('scopeIntro').textContent = "You will sign in on TikTok's own page and choose whether to allow this app. It asks for three permissions:";
+        $('scopeList').innerHTML += '<li><b>video.publish</b>: post the video to your TikTok profile with the settings you choose on this page</li>';
+        $('s3').textContent = '3. Choose settings and post'; $('s4').textContent = '4. Posted to TikTok';
+      }
       if (!s.signed_in){ show('connect', true); step(1); return; }
       $('name').textContent = s.account.display_name; $('toName').textContent = s.account.display_name + "'s";
       $('postingAs').textContent = 'Posting as (' + (NAMES[account] || account) + ' account)';
       if (s.account.avatar_url) $('avatar').src = s.account.avatar_url; else $('avatar').remove();
-      show('account', true); show('reviewPanel', true); step(2); loadDrafts();
+      if (DIRECT){ show('inboxBox', false); show('directBox', true); }
+      show('account', true); show('reviewPanel', true); step(2);
+      loadDrafts().then(function(){ if (DIRECT && current){ show('dpAigc', !!current.ai_generated); loadCreator(); } });
     }).catch(function(e){ show('connect', true); $('connectErr').textContent = e.message; });
   });
 }
@@ -198,10 +243,10 @@ $('btnCopy').onclick = function(){
   var text = $('caption').value.trim() + ' ' + $('tags').textContent;
   navigator.clipboard.writeText(text.trim()).then(function(){ $('btnCopy').textContent = 'Copied'; });
 };
-$('btnSend').onclick = function(){
-  $('btnSend').disabled = true; $('sendErr').textContent = '';
-  call('/api/send', {id: current.id, text: $('caption').value, music_consent: $('agree').checked}).then(function(){
+function startSend(body, btn){
+  call('/api/send', body).then(function(){
     show('progress', true); step(4);
+    $('progTitle').textContent = body.mode === 'direct' ? 'Posting to TikTok' : 'Uploading to TikTok';
     $('progress').scrollIntoView({behavior:'smooth'});
     var t = setInterval(function(){
       call('/api/job/' + current.id).then(function(j){
@@ -209,11 +254,69 @@ $('btnSend').onclick = function(){
         if (j.done){
           clearInterval(t);
           if (j.result === 'sent_to_inbox'){ $('progTitle').textContent = 'Sent to your TikTok inbox as a draft'; $('progTitle').className = 'done'; show('finish', true); step(5); }
+          else if (j.result === 'published' || j.result === 'processing'){ $('progTitle').textContent = j.result === 'published' ? 'Posted to TikTok' : 'Sent to TikTok, still processing'; $('progTitle').className = 'done'; show('finishDirect', true); step(5); }
           else { $('progTitle').textContent = 'Not sent: ' + (j.detail || j.result); $('progTitle').className = 'err'; }
         }
       });
     }, 1500);
-  }).catch(function(e){ $('sendErr').textContent = e.message; $('btnSend').disabled = false; });
+  }).catch(function(e){ $('sendErr').textContent = e.message; btn.disabled = false; });
+}
+$('btnSend').onclick = function(){
+  $('btnSend').disabled = true; $('sendErr').textContent = '';
+  startSend({id: current.id, text: $('caption').value, music_consent: $('agree').checked}, $('btnSend'));
+};
+
+var DIRECT = false, AUDITED = false, creator = null, BRANDED = 'https://www.tiktok.com/legal/page/global/bc-policy/en';
+var PRIV = {PUBLIC_TO_EVERYONE:'Everyone', MUTUAL_FOLLOW_FRIENDS:'Friends', FOLLOWER_OF_CREATOR:'Followers', SELF_ONLY:'Only me'};
+function loadCreator(){
+  return call('/api/creator').then(function(c){
+    creator = c;
+    $('dpNick').textContent = c.nickname || c.username;
+    $('dpLimit').textContent = 'Videos up to ' + c.max_video_post_duration_sec + ' seconds can be posted to this account.';
+    var sel = $('dpPrivacy'); sel.length = 1; sel.selectedIndex = 0;
+    c.privacy_level_options.forEach(function(v){
+      var o = document.createElement('option'); o.value = v; o.textContent = PRIV[v] || v;
+      if (!AUDITED && v !== 'SELF_ONLY'){ o.disabled = true; o.textContent += ' (after TikTok audits this app)'; }
+      sel.appendChild(o); });
+    $('dpAudit').textContent = AUDITED ? '' : 'Until TikTok audits this app, TikTok only allows "Only me" posts from it.';
+    [['comment','Comment'],['duet','Duet'],['stitch','Stitch']].forEach(function(k){
+      var box = $('dp' + k[1]), off = c[k[0] + '_disabled'];
+      box.checked = false; box.disabled = off; $('l' + k[1]).classList.toggle('off', off);
+      $('l' + k[1]).title = off ? k[1] + ' is turned off for this account in the TikTok app' : ''; });
+    dpUpdate();
+  }).catch(function(e){ $('sendErr').textContent = 'TikTok says this account cannot post right now. Please try again later. (' + e.message + ')'; $('btnPost').disabled = true; });
+}
+function dpUpdate(){
+  var priv = $('dpPrivacy').value, disc = $('dpDisclose').checked, yb = $('dpYourBrand').checked, br = $('dpBranded').checked;
+  show('dpDiscloseBox', disc);
+  var only = Array.prototype.filter.call($('dpPrivacy').options, function(o){ return o.value === 'SELF_ONLY'; })[0];
+  if (only){ only.disabled = disc && br; only.title = (disc && br) ? 'Branded content visibility cannot be set to private.' : ''; }
+  $('dpBranded').disabled = priv === 'SELF_ONLY';
+  $('lBranded').title = priv === 'SELF_ONLY' ? 'Branded content visibility cannot be set to private.' : '';
+  $('lBranded').classList.toggle('off', priv === 'SELF_ONLY');
+  if (priv === 'SELF_ONLY' && br){ $('dpBranded').checked = false; br = false; }
+  var lab = $('dpLabel');
+  if (disc && br){ lab.textContent = "Your photo/video will be labeled as 'Paid partnership'"; show('dpLabel', true); }
+  else if (disc && yb){ lab.textContent = "Your photo/video will be labeled as 'Promotional content'"; show('dpLabel', true); }
+  else show('dpLabel', false);
+  $('dpStatement').innerHTML = (disc && br)
+    ? "By posting, you agree to TikTok's <a href='" + BRANDED + "' target='_blank' rel='noopener'>Branded Content Policy</a> and <a href='" + $('musicLink').href + "' target='_blank' rel='noopener'>Music Usage Confirmation</a>."
+    : "By posting, you agree to TikTok's <a href='" + $('musicLink').href + "' target='_blank' rel='noopener'>Music Usage Confirmation</a>.";
+  var tooLong = creator && $('preview').duration && $('preview').duration > creator.max_video_post_duration_sec;
+  var needType = disc && !yb && !br;
+  $('btnPost').disabled = !creator || !priv || needType || tooLong;
+  $('btnPost').title = needType ? 'You need to indicate if your content promotes yourself, a third party, or both.' : '';
+  $('sendErr').textContent = tooLong ? 'This video is longer than this account can post (' + creator.max_video_post_duration_sec + ' seconds).' : '';
+}
+['dpPrivacy','dpDisclose','dpYourBrand','dpBranded'].forEach(function(id){ $(id).addEventListener('change', function(){ dpUpdate(); if ($('dpPrivacy').value) step(3); }); });
+$('preview').addEventListener('loadedmetadata', function(){ if (DIRECT) dpUpdate(); });
+$('btnPost').onclick = function(){
+  $('btnPost').disabled = true; $('sendErr').textContent = '';
+  var br = $('dpDisclose').checked && $('dpBranded').checked;
+  startSend({id: current.id, text: $('caption').value, mode: 'direct', music_consent: true, branded_consent: br,
+    privacy_level: $('dpPrivacy').value, allow_comment: $('dpComment').checked, allow_duet: $('dpDuet').checked,
+    allow_stitch: $('dpStitch').checked, disclose_commercial: $('dpDisclose').checked,
+    your_brand: $('dpDisclose').checked && $('dpYourBrand').checked, branded_content: br}, $('btnPost'));
 };
 boot();
 </script>

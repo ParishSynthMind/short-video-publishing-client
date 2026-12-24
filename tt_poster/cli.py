@@ -16,8 +16,8 @@ from .draft import Caption
 from .drafter import ClaudeDrafter, OfflineDrafter, draft_with_checks
 from .publisher import PostedLog, publish_approved
 from .queue import ApprovalQueue, QueueError, consent_line, render_review_html
-from .tiktok import (TikTokClient, TikTokError, authorization_url, exchange_code, new_state, parse_redirect,
-                     refresh_token, revoke)
+from .tiktok import (DIRECT_POST_SCOPE, SCOPES, TikTokClient, TikTokError, authorization_url, exchange_code,
+                     new_state, parse_redirect, refresh_token, revoke)
 from .tokens import (PROFILES, TokenStoreError, check_profile, describe_profile, make_store, save_token_response,
                      seconds_left)
 from .validate import validate
@@ -102,7 +102,8 @@ def cmd_auth(args) -> int:
     store = _store(args)
     client_key, client_secret = store.get("client_key"), store.get("client_secret")
     state = new_state()
-    url = authorization_url(client_key, _redirect(), state)
+    scopes = SCOPES + ((DIRECT_POST_SCOPE,) if _direct_post_enabled() else ())
+    url = authorization_url(client_key, _redirect(), state, scopes)
     print(f"1. Sign in to TikTok as the {_acct(args)} account on this page and press Authorize:\n" + url)
     if not args.no_browser:
         webbrowser.open(url)

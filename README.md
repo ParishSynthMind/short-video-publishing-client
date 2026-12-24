@@ -16,6 +16,8 @@ An AI model writes a TikTok caption and hashtags from a short brief. The caption
 
 *The web app on 23 Dec 2026, connected to a sandbox account.*
 
+**Direct Post in the web app (24 Dec 2026):** with `TIKTOK_DIRECT_POST=true` the companion asks for `video.publish` too, and the web app shows the Direct Post page the Content Sharing Guidelines ask for: the creator's nickname from a fresh `creator_info`, the maximum video length, a "Who can view this video" chooser with no default (only "Only me" until TikTok audits the app), Comment / Duet / Stitch off unless ticked and greyed out when the creator turned them off, the "Disclose video content" switch with Your brand / Branded content and TikTok's labels, the AI-generated label, TikTok's consent line before the Post button, and the processing notice. The companion checks every choice again against a fresh `creator_info` before posting. Tested with mocks (7 tests); the Content Posting audit is TikTok's decision.
+
 ## TikTok's rules, and how this tool keeps to them
 
 - **Official API only:** Login Kit, the Display API's user info and the Content Posting API. No browser automation, no unofficial endpoints.
@@ -178,7 +180,7 @@ Direct Post (optional, needs `video.publish` on the app and `TIKTOK_DIRECT_POST=
 
 ```bash
 pip install -r requirements-dev.txt
-ruff check . && pytest -q      # 96 tests, no network, no keys, a few seconds
+ruff check . && pytest -q      # 128 tests, no network, no keys, a few seconds
 ```
 
 All TikTok HTTP is mocked with `responses`, using the request and response shapes from developers.tiktok.com. The tests cover:

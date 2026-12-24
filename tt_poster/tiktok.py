@@ -207,6 +207,7 @@ class CreatorInfo:
     duet_disabled: bool
     stitch_disabled: bool
     max_video_post_duration_sec: int
+    avatar_url: str = ""
 
 
 class TikTokClient:
@@ -277,7 +278,8 @@ class TikTokClient:
             privacy_level_options=list(d.get("privacy_level_options", [])),
             comment_disabled=bool(d.get("comment_disabled")), duet_disabled=bool(d.get("duet_disabled")),
             stitch_disabled=bool(d.get("stitch_disabled")),
-            max_video_post_duration_sec=int(d.get("max_video_post_duration_sec", 0)))
+            max_video_post_duration_sec=int(d.get("max_video_post_duration_sec", 0)),
+            avatar_url=d.get("creator_avatar_url", ""))
 
     @staticmethod
     def file_source(plan: ChunkPlan) -> dict:

@@ -9,7 +9,11 @@ here, on the creator's own computer, and the page talks to them over http://127.
   it for tokens (the client secret never leaves this computer and is never sent to the browser);
 - the review: drafts from the approval queue, the video preview and the caption, with the checks;
 - the send: after the creator ticks the consent box and presses Send, the approved video is
-  uploaded to their TikTok inbox as a draft (scope video.upload) and the page shows the status.
+  uploaded to their TikTok inbox as a draft (scope video.upload) and the page shows the status;
+- Direct Post (only when started with TIKTOK_DIRECT_POST=true, scope video.publish): the page shows
+  the creator's nickname from a fresh creator_info, a privacy chooser with no default, comment /
+  duet / stitch boxes that are off unless ticked (and greyed out when the creator disabled them),
+  the commercial content disclosure and TikTok's consent line, as the Content Sharing Guidelines ask.
 
 Only pages from ALLOWED_ORIGINS may call it (checked on every request, not just by CORS), and it
 listens on 127.0.0.1, so nothing on the network can reach it.
@@ -32,13 +36,15 @@ from urllib.parse import parse_qs, urlparse
 from .brief import load_brief
 from .draft import Caption
 from .publisher import PostedLog, publish_approved
-from .queue import ApprovalQueue, QueueError
-from .tiktok import AuthError, TikTokError, authorization_url, exchange_code, revoke
+from .queue import ApprovalQueue, QueueError, consent_line
+from .tiktok import (DIRECT_POST_SCOPE, SCOPES, AuthError, TikTokError, authorization_url, exchange_code,
+                     revoke)
 from .tokens import PROFILES, TokenStoreError, check_profile, describe_profile, make_store, save_token_response
 from .validate import validate
 
 DEFAULT_ORIGINS = ("https://parishsynthmind.github.io",)
 MUSIC_TERMS = "https://www.tiktok.com/legal/page/global/music-usage-confirmation/en"
+BRANDED_POLICY = "https://www.tiktok.com/legal/page/global/bc-policy/en"
 STATE_TTL = 600
 ID_RE = re.compile(r"^[0-9a-f]{8}$")
 
@@ -49,7 +55,8 @@ class App:
     def __init__(self, queue_dir: Path, redirect_uri: str, store_kind: str = "",
                  make_client: Optional[Callable] = None, exchange: Callable = exchange_code,
                  revoker: Callable = revoke, publisher: Callable = publish_approved,
-                 clock: Callable[[], float] = time.time):
+                 clock: Callable[[], float] = time.time, direct: Optional[bool] = None,
+                 audited: Optional[bool] = None):
         from .cli import make_client as default_make_client
         self.queue_dir = Path(queue_dir)
         self.redirect_uri = redirect_uri
@@ -59,6 +66,9 @@ class App:
         self.revoker = revoker
         self.publisher = publisher
         self.clock = clock
+        env = lambda name: os.environ.get(name, "false").lower() == "true"     # noqa: E731
+        self.direct = env("TIKTOK_DIRECT_POST") if direct is None else direct      # Direct Post: off by default
+        self.audited = env("TIKTOK_APP_AUDITED") if audited is None else audited
         self.states: Dict[str, tuple] = {}      # state -> (started at, account it was started for)
         self.jobs: Dict[str, dict] = {}
         self.lock = threading.Lock()
@@ -89,8 +99,11 @@ class App:
     def status(self, account: str = "default") -> dict:
         check_profile(account)
         acct = self.account(account)
-        return {"signed_in": bool(acct), "account": acct, "profile": account,
-                "scopes": ["user.info.basic", "video.upload"]}
+        return {"signed_in": bool(acct), "account": acct, "profile": account, "scopes": list(self.scopes()),
+                "direct": self.direct, "audited": self.audited}
+
+    def scopes(self) -> tuple:
+        return SCOPES + ((DIRECT_POST_SCOPE,) if self.direct else ())
 
     def accounts(self) -> dict:
         """The chooser on the page: every profile and whether it is connected (cached name, no tokens)."""
@@ -114,7 +127,8 @@ class App:
         self.states = {s: v for s, v in self.states.items() if now - v[0] < STATE_TTL}
         state = secrets.token_urlsafe(24)
         self.states[state] = (now, account)       # the callback saves the tokens under THIS account only
-        return {"url": authorization_url(self.store(account).get("client_key"), self.redirect_uri, state),
+        return {"url": authorization_url(self.store(account).get("client_key"), self.redirect_uri, state,
+                                         self.scopes()),
                 "profile": account}
 
     def auth_finish(self, body: dict) -> dict:
@@ -130,6 +144,9 @@ class App:
         granted = set(filter(None, str(body.get("scopes", "")).split(",")))
         if granted and "video.upload" not in granted:
             raise AuthError("video.upload was not allowed on TikTok's screen, so nothing can be sent; "
+                            "press Connect again and allow it")
+        if granted and self.direct and DIRECT_POST_SCOPE not in granted:
+            raise AuthError("video.publish was not allowed on TikTok's screen, so nothing can be posted directly; "
                             "press Connect again and allow it")
         store = self.store(account)
         data = self.exchange(code, store.get("client_key"), store.get("client_secret"), self.redirect_uri)
@@ -153,13 +170,20 @@ class App:
                 "text": item["draft"].get("text", ""), "hashtags": item["draft"].get("hashtags", []),
                 "checks": item["checks"], "video_name": Path(item.get("video") or "").name,
                 "publish_id": item.get("publish_id"), "error": item.get("error"),
-                "created_at": item["created_at"]}
+                "created_at": item["created_at"], "ai_generated": _ai_generated(item)}
 
     def drafts(self, account: str = "default") -> dict:
         items = [self.public_item(i) for i in self.queue(account).load()
                  if i["status"] in ("pending", "approved", "processing", "sent_to_inbox", "failed")]
         items.sort(key=lambda i: (i["status"] != "pending", i["created_at"]), reverse=False)
-        return {"drafts": items, "music_terms": MUSIC_TERMS}
+        return {"drafts": items, "music_terms": MUSIC_TERMS, "branded_policy": BRANDED_POLICY}
+
+    def creator(self, account: str = "default") -> dict:
+        """Direct Post only: a FRESH creator_info, called every time the post page is shown."""
+        if not self.direct:
+            raise QueueError("Direct Post is switched off: this companion sends drafts to the TikTok inbox")
+        c = self.make_client(self.store(check_profile(account))).creator_info()
+        return dataclasses.asdict(c)
 
     def video_path(self, item_id: str, account: str = "default") -> Path:
         if not ID_RE.match(item_id):
@@ -175,8 +199,14 @@ class App:
         item_id = str(body.get("id", ""))
         if not ID_RE.match(item_id):
             raise QueueError("bad draft id")
+        mode = "direct" if body.get("mode") == "direct" else "inbox"
+        if mode == "direct" and not self.direct:
+            raise QueueError("Direct Post is switched off: this companion sends drafts to the TikTok inbox")
         if body.get("music_consent") is not True:
             raise QueueError("tick the box to agree to TikTok's Music Usage Confirmation before sending")
+        settings = {"mode": "inbox", "music_consent": True}
+        if mode == "direct":
+            settings = self.direct_settings(body, account)
         acct = self.account(account)
         if not acct:
             raise AuthError(f"connect the {account} TikTok account first")
@@ -193,14 +223,35 @@ class App:
             if not report.ok:
                 raise QueueError("the edited caption failed its checks: "
                                  + "; ".join(f.message for f in report.errors))
-        queue.approve(item_id, acct.get("display_name") or "creator",
-                      {"mode": "inbox", "music_consent": True})
+        queue.approve(item_id, acct.get("display_name") or "creator", settings)
         job = {"id": item_id, "lines": [f"Approved by {acct.get('display_name') or 'the creator'}; uploading"],
                "done": False, "result": None, "detail": ""}
         with self.lock:
             self.jobs[(account, item_id)] = job
         threading.Thread(target=self._run_publish, args=(item_id, account), daemon=True).start()
         return {"started": True, "id": item_id}
+
+    def direct_settings(self, body: dict, account: str) -> dict:
+        """What the creator chose on the Direct Post page, checked against a fresh creator_info."""
+        creator = self.make_client(self.store(account)).creator_info()
+        privacy = str(body.get("privacy_level") or "")
+        if not privacy:
+            raise QueueError("choose who can view this video; there is no default")
+        if privacy not in creator.privacy_level_options:
+            raise QueueError(f"{privacy} is not one of this account's privacy options")
+        if not self.audited and privacy != "SELF_ONLY":
+            raise QueueError("until TikTok audits this app, posts can only be 'Only me' (SELF_ONLY)")
+        disclose = body.get("disclose_commercial") is True
+        settings = {"mode": "direct", "privacy_level": privacy, "music_consent": True,
+                    "allow_comment": body.get("allow_comment") is True and not creator.comment_disabled,
+                    "allow_duet": body.get("allow_duet") is True and not creator.duet_disabled,
+                    "allow_stitch": body.get("allow_stitch") is True and not creator.stitch_disabled,
+                    "disclose_commercial": disclose,
+                    "your_brand": disclose and body.get("your_brand") is True,
+                    "branded_content": disclose and body.get("branded_content") is True}
+        if settings["branded_content"] and body.get("branded_consent") is not True:
+            raise QueueError(consent_line(settings).rstrip(".") + " is needed to post branded content")
+        return settings
 
     def _run_publish(self, item_id: str, account: str = "default") -> None:
         job = self.jobs[(account, item_id)]
@@ -211,7 +262,7 @@ class App:
         try:
             client = self.make_client(self.store(account))
             run = self.publisher(self.queue(account), PostedLog(self.dir(account) / "posted-log.jsonl"),
-                                 load_brief, client,
+                                 load_brief, client, direct_enabled=self.direct, audited=self.audited,
                                  only=item_id, say=say)
             outcome = run.outcomes[-1] if run.outcomes else None
             with self.lock:
@@ -230,6 +281,13 @@ class App:
             if not job:
                 raise QueueError("no send in progress for this draft")
             return json.loads(json.dumps(job))
+
+
+def _ai_generated(item: dict) -> bool:
+    try:
+        return bool(load_brief(item["brief"]).ai_generated)
+    except Exception:       # a missing or broken brief only hides the label; the send checks the brief again
+        return False
 
 
 def make_handler(app: App, allowed_origins) -> type:
@@ -314,6 +372,8 @@ def make_handler(app: App, allowed_origins) -> type:
                 self._run(lambda: app.status(account))
             elif path == "/api/accounts":
                 self._run(app.accounts)
+            elif path == "/api/creator":
+                self._run(lambda: app.creator(account))
             elif path == "/api/drafts":
                 self._run(lambda: app.drafts(account))
             elif path.startswith("/api/job/"):
