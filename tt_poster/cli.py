@@ -23,7 +23,7 @@ from .tokens import (PROFILES, TokenStoreError, check_profile, describe_profile,
 from .validate import validate
 from .video import VideoError, file_digest
 
-DEFAULT_REDIRECT = "https://parishsynthmind.github.io/reelwright/callback/"
+DEFAULT_REDIRECT = "https://parishsynthmind.github.io/hookwright/callback/"
 
 
 def _queue_dir(account: str = "default") -> Path:

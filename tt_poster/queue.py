@@ -232,7 +232,7 @@ def render_review_html(items: List[dict], queue_path: str = "queue/queue.json",
     body = "".join(cards) or "<p>The queue is empty.</p>"
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Reelwright: caption approval</title>
+<title>Hookwright: caption approval</title>
 <style>
 body {{ font-family: -apple-system, Segoe UI, Roboto, sans-serif; background:#f1f1f2; margin:0; padding:24px; }}
 h1 {{ font-size:22px; margin:0 0 4px; }} .sub {{ color:#555; margin-bottom:20px; }}
