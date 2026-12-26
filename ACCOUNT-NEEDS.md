@@ -14,15 +14,15 @@ You can test in **sandbox** straight away while those are pending.
 1. **Open** https://developers.tiktok.com/ and log in with your TikTok account. Accept the developer terms if asked. This step is yours, not mine.
 2. **Create the app.** Go to https://developers.tiktok.com/apps/ and choose **Connect an app**, then fill in:
    - **App icon:** a square image, 1024 x 1024
-   - **App name:** `Content Posting Client`
+   - **App name:** `Reelwright`
    - **Category:** Productivity (or Business)
    - **Description:** "Lets me post my own videos to my own TikTok account after I approve each caption."
-   - **Terms of Service URL:** `https://parishsynthmind.github.io/short-video-publishing-client/terms.html`
-   - **Privacy Policy URL:** `https://parishsynthmind.github.io/short-video-publishing-client/privacy.html`
-   - **Platforms:** tick **Web**. Website URL: `https://parishsynthmind.github.io/short-video-publishing-client/`
+   - **Terms of Service URL:** `https://parishsynthmind.github.io/reelwright/terms.html`
+   - **Privacy Policy URL:** `https://parishsynthmind.github.io/reelwright/privacy.html`
+   - **Platforms:** tick **Web**. Website URL: `https://parishsynthmind.github.io/reelwright/`
    - If TikTok asks to verify that website, tell me. I will add the verification file it gives you.
 3. **Add products** (Add products section on the app page):
-   - **Login Kit:** add the Redirect URI `https://parishsynthmind.github.io/short-video-publishing-client/callback/` exactly. TikTok only accepts https addresses, which is why it is a web page and not localhost.
+   - **Login Kit:** add the Redirect URI `https://parishsynthmind.github.io/reelwright/callback/` exactly. TikTok only accepts https addresses, which is why it is a web page and not localhost.
    - **Content Posting API:** leave **Direct Post** OFF. The app is upload-only: videos go to the TikTok inbox as drafts.
    - **Scopes:** `user.info.basic` and `video.upload` only (no `video.publish`).
 4. **Sandbox, so you can test today:**

@@ -1,4 +1,4 @@
-# Content Posting Client
+# Reelwright
 
 An AI model writes a TikTok caption and hashtags from a short brief. The caption is checked and then waits in an **approval queue**. **Nothing is sent until a person approves it.** Approved videos go to the creator's own TikTok inbox **as a draft** through TikTok's official **Content Posting API** (upload, scope `video.upload`); the creator chooses privacy, comments, duet, stitch and any branded-content settings in the TikTok app when they finish and post it.
 
@@ -10,7 +10,7 @@ An AI model writes a TikTok caption and hashtags from a short brief. The caption
 
 **Status (24 Dec 2026):** the app is live in Production (approved 23 Dec 2026) and the four named accounts connect with the production client key; only the `default` profile keeps the sandbox key. Multi-account support added: named account profiles (`mooncub`, `plainspoken`, `caserecord`, `builds`), each with its own tokens, queue and sign-in, chosen on the web app page or with `--account`. Tested against the mock API only; connecting the four real accounts is pending each account owner's own TikTok consent screen. See [Accounts](#accounts).
 
-**Earlier status (23 Dec 2026):** there is now a web app on the website ([parishsynthmind.github.io/short-video-publishing-client/app/](https://parishsynthmind.github.io/short-video-publishing-client/app/)). Tested end to end on 23 Dec 2026 on that live address with a TikTok **sandbox** account: Connect with TikTok, TikTok's consent screen, back to the site, video and caption review, music-usage consent, upload, and the "Your content from Content Posting Client is ready" notice in the TikTok inbox. TikTok approved the app (Production, Live) on 23 Dec 2026 after a rejection that day for a stale demo video.
+**Earlier status (23 Dec 2026):** there is now a web app on the website ([parishsynthmind.github.io/reelwright/app/](https://parishsynthmind.github.io/reelwright/app/)). Tested end to end on 23 Dec 2026 on that live address with a TikTok **sandbox** account: Connect with TikTok, TikTok's consent screen, back to the site, video and caption review, music-usage consent, upload, and the "Your content from Reelwright is ready" notice in the TikTok inbox. TikTok approved the app (Production, Live) on 23 Dec 2026 after a rejection that day for a stale demo video.
 
 ![The web app: the connected TikTok account, a preview of the video, the caption with its checks, the consent box and the Send to my TikTok inbox button](media/web-app.png)
 
@@ -76,7 +76,7 @@ An AI model writes a TikTok caption and hashtags from a short brief. The caption
 
 ## The web app
 
-Open [the web app](https://parishsynthmind.github.io/short-video-publishing-client/app/) with the companion running (`python -m tt_poster serve`). The website is static, so the parts that need the app's client secret and the creator's tokens run in the companion on the creator's own computer; it listens on `127.0.0.1:8787` only and answers only pages from the website's origin (checked on every request, not just by CORS). Chrome asks once whether the site may talk to apps on this device.
+Open [the web app](https://parishsynthmind.github.io/reelwright/app/) with the companion running (`python -m tt_poster serve`). The website is static, so the parts that need the app's client secret and the creator's tokens run in the companion on the creator's own computer; it listens on `127.0.0.1:8787` only and answers only pages from the website's origin (checked on every request, not just by CORS). Chrome asks once whether the site may talk to apps on this device.
 
 1. **Connect with TikTok.** The page asks the companion for TikTok's authorize address (a fresh `state` each time) and goes there. TikTok shows its own consent screen with the two permissions.
 2. **Back on the site.** TikTok returns to `/callback/`, which hands the one-time code to the companion. The companion checks `state`, refuses if `video.upload` was unticked, swaps the code for tokens and keeps them. The page shows the creator's display name and avatar.
@@ -213,8 +213,9 @@ CI runs lint and tests on every push with no secrets.
 
 - **Submitted 6 Nov 2026** (Login Kit `user.info.basic` + Content Posting API `video.upload`, upload-to-inbox only).
 - **Rejected 17 Nov 2026** for two fields: the app icon did not match the website favicon, and the website was a bare landing page.
-- **Fixed 17 Nov 2026:** the website ([parishsynthmind.github.io/short-video-publishing-client](https://parishsynthmind.github.io/short-video-publishing-client/)) is now a full product site, and its favicon and header logo are generated from the exact icon on the app.
+- **Fixed 17 Nov 2026:** the website ([parishsynthmind.github.io/reelwright](https://parishsynthmind.github.io/reelwright/)) is now a full product site, and its favicon and header logo are generated from the exact icon on the app.
 - **Rejected 1 Dec 2026:** the website, privacy and terms addresses contained "tiktok". Fixed the same day by renaming the repo and site to `short-video-publishing-client`.
+- **Rejected 25 Dec 2026:** the app name was a generic description and did not match the website address, and the privacy policy and terms did not say who "we" are. Fixed 26 Dec 2026: the app, repo and site are now called Reelwright (`reelwright`), and both policies open by naming the app and who "we", "us" and "our" are.
 - **Rejected 23 Dec 2026:** the demo video still showed the old address and name, skipped TikTok's consent screen and showed a terminal instead of a web UI. Fixed 23 Dec: the web app above, and a new end-to-end demo recorded in the sandbox on the submitted address. Resubmitted 23 Dec 2026 and approved (Production, Live) on 23 Dec 2026.
 
 ## Not proven yet

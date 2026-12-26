@@ -1,6 +1,6 @@
 """The companion for the web app: `python -m tt_poster serve`.
 
-The web app is the website itself (https://parishsynthmind.github.io/short-video-publishing-client/app/).
+The web app is the website itself (https://parishsynthmind.github.io/reelwright/app/).
 The website is static, so the parts that need the app's client secret or the creator's tokens run
 here, on the creator's own computer, and the page talks to them over http://127.0.0.1 only:
 
@@ -363,7 +363,7 @@ def make_handler(app: App, allowed_origins) -> type:
         def do_GET(self):
             path = urlparse(self.path).path
             if path == "/health":                     # no data, so any page may check it is running
-                self._json(200, {"ok": True, "app": "Content Posting Client companion"})
+                self._json(200, {"ok": True, "app": "Reelwright companion"})
                 return
             if not self._guard():
                 return
