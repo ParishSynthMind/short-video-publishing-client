@@ -294,7 +294,7 @@ def make_handler(app: App, allowed_origins) -> type:
     allowed = set(allowed_origins)
 
     class Handler(BaseHTTPRequestHandler):
-        server_version = "ContentPostingClient"
+        server_version = "Hookwright"
 
         def log_message(self, fmt, *args):      # no request log: URLs can carry one-time codes
             pass
